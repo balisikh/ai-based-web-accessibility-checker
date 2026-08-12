@@ -101,7 +101,7 @@ Then **Deployments → Redeploy → Clear build cache**.
 
 Also:
 
-- **Delete** duplicate project `ai-based-web-accessibility-checker-jjq5` (failed twin deploys).
+- Keep a **single** Vercel project: **`ai-based-web-accessibility-checker`**. Delete duplicate **`ai-based-web-accessibility-checker-jjq5`** (failed twin deploys).
 - **Settings → Deployment Protection** → **Off** for Production (otherwise login/404 for visitors).
 
 ### Confirm the build worked
@@ -123,7 +123,7 @@ The repo includes [`web/vercel.json`](./vercel.json) so Vercel treats this folde
 Use this when the **public site** is on [Vercel](https://vercel.com) but **real scans** need Playwright in a container (Render, Railway, Fly, etc.). The Vercel app serves pages and API routes that read/write **shared Postgres**; live browser work runs on the worker.
 
 ```
-Visitor → your-project.vercel.app
+Visitor → ai-based-web-accessibility-checker.vercel.app
             POST /api/scans → saves scan (queued) in Neon
                          → POST worker /api/worker/scans/:id/run (secret)
             GET  /api/scans/:id  → polls Neon until completed
@@ -163,7 +163,7 @@ Note the worker’s public URL, e.g. `https://lumen-worker.onrender.com`.
 | `DATABASE_URL` | Same Postgres URL as worker |
 | `SCAN_WORKER_URL` | Worker origin, no trailing slash |
 | `SCAN_WORKER_SECRET` | Same secret as worker |
-| `NEXT_PUBLIC_SITE_URL` | `https://your-project.vercel.app` (or custom domain later) |
+| `NEXT_PUBLIC_SITE_URL` | `https://ai-based-web-accessibility-checker.vercel.app` |
 | `RATE_LIMIT_MAX` | e.g. `5` |
 
 **Do not set** `SCAN_WORKER_URL` on Vercel to itself. **Do not enable** `BATCH_REFRESH_ENABLED` on Vercel (batch refresh needs long Playwright jobs on the worker host).
