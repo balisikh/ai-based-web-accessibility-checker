@@ -16,6 +16,14 @@ export const PASS_SITE_GUIDANCE: Record<number, PassSiteGuidance> = {
       "Keep manual spot-checks; Pass is not a formal WCAG certificate.",
     ],
   },
+  2: {
+    note: "Clean scan — 100 score, zero issues (2026-11-30 rescan).",
+    recommendations: [
+      "Re-scan after YouTube nav or ARIA changes — scores can shift with the app shell.",
+      "Compare with prior failing rescan if results disagree; log the URL and date.",
+      "Export JSON when reporting Pass/Fail flips to stakeholders.",
+    ],
+  },
   4: {
     note: "Pass with 2 moderate issues (score 86).",
     recommendations: [
@@ -64,12 +72,20 @@ export const PASS_SITE_GUIDANCE: Record<number, PassSiteGuidance> = {
       "Confirm critical count stays 0 on each batch re-run.",
     ],
   },
-  26: {
-    note: "Regression URL — Pass with 2 moderate (score 86).",
+  17: {
+    note: "Pass with 1 serious issue (score 93, 0 critical).",
     recommendations: [
-      "Keep in CI smoke tests and batch validate:batch checks.",
-      "Fix moderates if using example.com as a “known good” demo.",
-      "Pair with W3C bad demo (#27) for contrast in testing docs.",
+      "Triage the serious finding when convenient; score already above Pass threshold.",
+      "Re-scan after eBay layout or ARIA updates.",
+      "Log scan date — marketplace pages change often.",
+    ],
+  },
+  22: {
+    note: "Pass with 1 minor issue (score 93).",
+    recommendations: [
+      "Optional polish on the minor finding.",
+      "Re-scan after retailer site template updates.",
+      "Confirm critical stays 0 on weekly batch rescans.",
     ],
   },
 };

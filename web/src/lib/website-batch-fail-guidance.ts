@@ -8,13 +8,6 @@ export type FailSiteGuidance = {
 };
 
 export const FAIL_SITE_GUIDANCE: Record<number, FailSiteGuidance> = {
-  2: {
-    furtherActions: [
-      "Fix `aria-allowed-attr` on main nav links (remove or correct invalid ARIA).",
-      "Re-scan in Lumen and use Rule help on each critical issue.",
-      "Target zero critical issues, then re-check score ≥ 85.",
-    ],
-  },
   3: {
     furtherActions: [
       "Fix critical `aria-required-attr` first.",
@@ -81,13 +74,6 @@ export const FAIL_SITE_GUIDANCE: Record<number, FailSiteGuidance> = {
       "Log one consistent score + severities row after confirmatory scan.",
     ],
   },
-  17: {
-    furtherActions: [
-      "Fix `aria-hidden-focus` (9× serious) — remove focus from hidden content.",
-      "Address `page-has-heading-one`, `landmark-one-main`, `aria-allowed-role`.",
-      "Re-scan until score ≥ 85 (no critical blockers).",
-    ],
-  },
   18: {
     furtherActions: [
       "Improve landmarks/regions (`region`, `landmark-unique`, `landmark-one-main`).",
@@ -113,12 +99,6 @@ export const FAIL_SITE_GUIDANCE: Record<number, FailSiteGuidance> = {
       "Re-scan to push score from 79 to ≥ 85.",
     ],
   },
-  22: {
-    furtherActions: [
-      "Fix 1 serious + 1 moderate finding from Lumen export.",
-      "Re-scan (score 78 — just below Pass).",
-    ],
-  },
   23: {
     furtherActions: [
       "Fix 1 serious + 4 moderate issues (structure/contrast/landmarks per rules).",
@@ -129,6 +109,14 @@ export const FAIL_SITE_GUIDANCE: Record<number, FailSiteGuidance> = {
     furtherActions: [
       "Same severity mix as Tesco — fix serious first, then moderates.",
       "Re-scan for score improvement from 57.",
+    ],
+  },
+  26: {
+    note: "Score below 85 (9 issues, no critical) — batch Fail by threshold.",
+    furtherActions: [
+      "Re-scan in Lumen; triage serious/moderate issues from export JSON.",
+      "Fix highest-impact rules first to lift score toward ≥ 85.",
+      "Keep alongside W3C bad demo (#27) for pass/fail contrast in docs.",
     ],
   },
   27: {
