@@ -7,7 +7,7 @@ Built with Playwright + axe-core · JSON & PDF export · Batch dashboard
 **Live product UI brand:** Lumen  
 **App code:** [`web/`](./web)  
 **Repository:** [github.com/balisikh/ai-based-web-accessibility-checker](https://github.com/balisikh/ai-based-web-accessibility-checker)  
-**Live (Vercel):** [ai-based-web-accessibility-checker.vercel.app](https://ai-based-web-accessibility-checker.vercel.app/) — the app must build from **`web/`**, not the repo root ([`VERCEL.md`](./VERCEL.md)).
+**Live (Vercel):** [ai-based-web-accessibility-checker.vercel.app](https://ai-based-web-accessibility-checker.vercel.app/) — must build from **`web/`** like localhost (`cd web && npm run start` → port **4376**). Setup: [`VERCEL.md`](./VERCEL.md).
 
 > Assistive findings only — this tool is **not** a legal accessibility certificate or formal conformance audit.
 

@@ -1,55 +1,91 @@
-# Vercel: fix `404 NOT_FOUND` on every route
+# Vercel: match localhost (`web/` on port 4376)
 
-Your live URL is **https://ai-based-web-accessibility-checker.vercel.app/**.
+**Live URL:** https://ai-based-web-accessibility-checker.vercel.app/
 
-The Next.js app is only in **`web/`**. If Vercel’s **Root Directory** is the repository root (`.`), it deploys **markdown and docs as a static site** — not Lumen. Every app route returns **`404 NOT_FOUND`** (`X-Vercel-Error: NOT_FOUND`).
+**Local URL:** http://localhost:4376 (from `cd web && npm run build && npm run start`)
 
-## Do this once (dashboard)
+The app code lives only in **`web/`**. Vercel must build **that folder**, not the repo root (which is docs + markdown only).
 
-1. Open [Vercel Dashboard](https://vercel.com) → project **`ai-based-web-accessibility-checker`**.
-2. **Settings → Build and Deployment**
-3. Set:
+---
+
+## Symptom: `404 NOT_FOUND` (plain Vercel text)
+
+| Build log pattern | Meaning |
+|-------------------|--------|
+| **~80ms** “Build Completed”, **no** `npm ci`, **no** route table | Wrong output — not Lumen (production will 404). |
+| **~1–3 min**, `Detected Next.js`, route list with `/`, `/batch`, `/api/health` | Correct — should match localhost. |
+
+Also fixed in code: `maxDuration` on `/api/batch/refresh` must be **≤ 300** on Hobby (was 900 and failed deploys).
+
+---
+
+## Path A — Dashboard (main project `ai-based-web-accessibility-checker`)
+
+1. [Project → Settings → Build and Deployment](https://vercel.com/baljinder-singh/ai-based-web-accessibility-checker/settings)
 
    | Setting | Value |
    |---------|--------|
    | **Root Directory** | **`web`** |
    | **Framework Preset** | **Next.js** |
-   | **Output Directory** | *(leave empty)* |
-   | **Install Command** | *(default, or from `web/vercel.json`)* |
+   | **Output Directory** | *(empty)* |
+   | **Install Command** | `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci` |
    | **Build Command** | `npm run build` |
-   | **Node.js Version** | **22.x** (match `web/package.json`) |
+   | **Node.js** | **22.x** |
 
-4. **Save**, then **Deployments → Redeploy** latest `main` → **Clear build cache**.
+2. **Save** → **Deployments** → **Redeploy** → **Clear build cache**.
 
-5. **Settings → Deployment Protection** → turn **Off** for Production (so visitors are not blocked).
+3. **Settings → Deployment Protection** → **Off** for Production.
 
-## How to know it worked
+4. **One Git connection:** disconnect or delete duplicate **`ai-based-web-accessibility-checker-jjq5`** (same repo, confuses deploys).
 
-Open **`/api/health`** on the live URL. You should get JSON like:
+5. Verify: https://ai-based-web-accessibility-checker.vercel.app/api/health →  
+   `{"ok":true,"service":"lumen-accessibility-checker",...}`
 
-```json
-{ "ok": true, "service": "lumen-accessibility-checker", ... }
-```
+If logs stay **~80ms**, use **Path B** or **Path C** below.
 
-Build logs must show **Detected Next.js**, routes such as `/`, `/batch`, `/api/health`, and a build longer than a few seconds.
+---
 
-## App config in git
+## Path B — GitHub Actions deploy (recommended if Git deploy stays empty)
 
-**Root Directory must be `web`.** Build settings live in [`web/vercel.json`](./web/vercel.json) — do not add a repo-root `vercel.json` with legacy `builds`; that breaks installs and blocks dashboard settings.
+Workflow: [`.github/workflows/vercel-deploy.yml`](./.github/workflows/vercel-deploy.yml)
 
-## Environment (production)
+**GitHub → Repository → Settings → Secrets → Actions:**
 
-Set in Vercel → **Settings → Environment Variables**:
+| Secret | Where to get it |
+|--------|------------------|
+| `VERCEL_TOKEN` | [Vercel account tokens](https://vercel.com/account/tokens) |
+| `VERCEL_ORG_ID` | Main project → Settings → General → **Team / Personal ID** (or `team_…` from `.vercel/project.json`) |
+| `VERCEL_PROJECT_ID` | Main project → Settings → General → **Project ID** (`prj_…` for **`ai-based-web-accessibility-checker`**, not jjq5) |
+
+Then: **Actions → Vercel production → Run workflow**, or push a change under `web/`.
+
+Optional: Vercel **Settings → Git** → pause auto-deploy on push if only the Action should deploy.
+
+---
+
+## Path C — Re-import project (if main project is stuck)
+
+1. Note env vars from the old project.
+2. **Delete** project `ai-based-web-accessibility-checker` (not the GitHub repo).
+3. **Add New → Project** → import `balisikh/ai-based-web-accessibility-checker`.
+4. Set **Root Directory = `web`** **before** first deploy.
+5. Framework **Next.js**, Node **22**, install command as in Path A.
+6. Attach domain `ai-based-web-accessibility-checker.vercel.app`.
+
+---
+
+## Git / repo rules
+
+- Config file: [`web/vercel.json`](./web/vercel.json) only — **no** repo-root `vercel.json`.
+- Do **not** set Root Directory to `.` on Vercel.
+
+## Production env vars
 
 | Variable | Value |
 |----------|--------|
 | `NEXT_PUBLIC_SITE_URL` | `https://ai-based-web-accessibility-checker.vercel.app` |
-| `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` | `1` (builds) |
+| `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` | `1` |
 
-Live Playwright scans on Vercel need the hybrid worker setup in [`web/DEPLOY.md`](./web/DEPLOY.md).
-
-## Delete duplicate project
-
-If you have **`ai-based-web-accessibility-checker-jjq5`**, delete it so the domain is only on the main project.
+Live Playwright scans: hybrid worker in [`web/DEPLOY.md`](./web/DEPLOY.md).
 
 More detail: [`web/DEPLOY.md`](./web/DEPLOY.md#vercel-fix-404-not_found-on-every-route).
