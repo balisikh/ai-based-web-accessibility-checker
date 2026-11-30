@@ -1,0 +1,8 @@
+{
+  "name": "ai-based-web-accessibility-checker",
+  "private": true,
+  "description": "Monorepo root — Next.js app lives in web/. Vercel must build web/, not this folder.",
+  "engines": {
+    "node": "22.x"
+  }
+}

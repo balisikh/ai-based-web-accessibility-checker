@@ -82,9 +82,12 @@ If you see Vercel’s plain **`404: NOT_FOUND`** page (with `Code: NOT_FOUND` an
 
 | Root Directory in Vercel | Notes |
 |--------------------------|--------|
-| **`web`** (recommended) | Uses [`web/vercel.json`](./vercel.json). The repo root has no `package.json`. |
+| **`web`** (recommended) | Uses [`web/vercel.json`](./vercel.json). Matches localhost/Cursor. |
+| **`.`** (repo root) | Must use root [`vercel.json`](../vercel.json) so Vercel builds `web/package.json` with `@vercel/next`. Without it, Vercel treats the repo as **static** (README/docs only) → **404 NOT_FOUND** on `/`. |
 
-Do **not** set Root Directory to `.` (repo root) — there is no Next.js app there.
+**Step-by-step dashboard fix:** [`VERCEL.md`](../VERCEL.md).
+
+Do **not** leave Framework = **Other** with Root Directory = `.` — that is what breaks production.
 
 ### Required project settings
 
