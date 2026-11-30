@@ -5,7 +5,8 @@ import { isScanWorkerRunEndpointEnabled } from "@/lib/scan-worker-config";
 import { getScan } from "@/lib/store";
 
 export const runtime = "nodejs";
-export const maxDuration = 900;
+/** Vercel Hobby caps serverless functions at 300s (worker host uses Docker). */
+export const maxDuration = 300;
 
 type Params = { params: Promise<{ id: string }> };
 

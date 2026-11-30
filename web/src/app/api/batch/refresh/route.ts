@@ -18,7 +18,8 @@ import {
 } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
-export const maxDuration = 900;
+/** Vercel Hobby caps serverless functions at 300s. */
+export const maxDuration = 300;
 
 /** Poll refresh progress (non-blocking). */
 export async function GET() {

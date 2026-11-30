@@ -111,6 +111,8 @@ Also:
 
 Build logs must include **`Detected Next.js`**, **`Running "npm run build"`**, and a **route list** (`/`, `/batch`, `/api/health`, …). A build that finishes in under a second means the wrong folder is still selected.
 
+If deploy fails with **`invalid_maxDuration`** on `/api/batch/refresh`, ensure `maxDuration` is **≤ 300** on the Hobby plan (enforced in route `export const maxDuration`).
+
 ### Still broken?
 
 1. Delete the Vercel project and re-import from GitHub.
