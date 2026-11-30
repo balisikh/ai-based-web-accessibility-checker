@@ -33,11 +33,9 @@ Open **`/api/health`** on the live URL. You should get JSON like:
 
 Build logs must show **Detected Next.js**, routes such as `/`, `/batch`, `/api/health`, and a build longer than a few seconds.
 
-## Repo safety net
+## App config in git
 
-If Root Directory is still **`.`** by mistake, the root [`vercel.json`](./vercel.json) tells Vercel to build **`web/package.json`** with `@vercel/next` instead of publishing static markdown.
-
-**Preferred:** Root Directory = **`web`** so only [`web/vercel.json`](./web/vercel.json) applies.
+**Root Directory must be `web`.** Build settings live in [`web/vercel.json`](./web/vercel.json) — do not add a repo-root `vercel.json` with legacy `builds`; that breaks installs and blocks dashboard settings.
 
 ## Environment (production)
 
