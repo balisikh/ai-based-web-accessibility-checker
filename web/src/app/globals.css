@@ -2248,6 +2248,167 @@ html[data-theme="system"] .sev-pill.sev-minor {
   margin-top: 1.25rem;
 }
 
+.batch-resync-strip {
+  margin: 1.25rem 0 0;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: linear-gradient(
+    135deg,
+    rgba(13, 92, 99, 0.1) 0%,
+    var(--batch-tile-bg) 65%
+  );
+}
+
+.batch-resync-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brand-deep);
+}
+
+.batch-resync-lede {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.batch-resync-flips {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.batch-resync-flip {
+  display: grid;
+  gap: 0.15rem 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--batch-guidance-surface);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+@media (min-width: 640px) {
+  .batch-resync-flip {
+    grid-template-columns: auto auto auto 1fr;
+    align-items: baseline;
+    gap: 0.35rem 0.65rem;
+  }
+}
+
+.batch-resync-flip-id {
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.batch-resync-flip-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.batch-resync-flip-arrow {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.batch-resync-flip-arrow.batch-resync-flip-pass {
+  color: var(--pass);
+}
+
+.batch-resync-flip-arrow.batch-resync-flip-fail {
+  color: var(--critical);
+}
+
+.batch-resync-flip-why {
+  color: var(--ink-soft);
+}
+
+.batch-filter-bar {
+  margin: 1rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.batch-filter-label {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.batch-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.batch-filter-chip {
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(13, 92, 99, 0.28);
+  background: var(--batch-tile-bg);
+  color: var(--brand-deep);
+  cursor: pointer;
+}
+
+.batch-filter-chip:hover {
+  border-color: var(--brand);
+  background: rgba(13, 92, 99, 0.08);
+}
+
+.batch-filter-chip-active {
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
+  color: #fff;
+}
+
+html[data-theme="dark"] .batch-filter-chip-active,
+html[data-theme="system"] .batch-filter-chip-active {
+  color: var(--batch-head-cta-ink);
+}
+
+.batch-filter-clear,
+.batch-filter-clear-link {
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.55rem;
+  border: none;
+  background: transparent;
+  color: var(--brand);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.batch-filter-status {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.batch-filter-empty {
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: 1px dashed var(--line);
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
 .batch-legend {
   display: grid;
   gap: 0.55rem;
