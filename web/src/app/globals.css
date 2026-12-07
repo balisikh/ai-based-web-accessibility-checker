@@ -2710,6 +2710,11 @@ html[data-theme="system"] .batch-badge-fail {
   }
 }
 
+.batch-row-scanning {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
 .batch-row-callout-pass {
   color: var(--pass);
   font-weight: 600;

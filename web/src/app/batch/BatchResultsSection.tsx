@@ -12,6 +12,7 @@ import {
   tagsForBatchSite,
 } from "@/lib/website-batch-tags";
 import { BatchGuidanceCell } from "./BatchGuidanceCell";
+import { useBatchLive } from "./BatchLiveContext";
 import { BatchMobileCards } from "./BatchMobileCards";
 import { BatchResultCallouts } from "./BatchResultCallouts";
 
@@ -42,13 +43,15 @@ function rowMatchesFilters(
 }
 
 export function BatchResultsSection({ rows }: { rows: WebsiteBatchResult[] }) {
+  const live = useBatchLive();
+  const displayRows = live.rows.length ? live.rows : rows;
   const [activeFilters, setActiveFilters] = useState<Set<BatchFilterTagKey>>(
     () => new Set(),
   );
 
   const filteredRows = useMemo(
-    () => rows.filter((row) => rowMatchesFilters(row, activeFilters)),
-    [rows, activeFilters],
+    () => displayRows.filter((row) => rowMatchesFilters(row, activeFilters)),
+    [displayRows, activeFilters],
   );
 
   const toggleFilter = (key: BatchFilterTagKey) => {
@@ -101,8 +104,8 @@ export function BatchResultsSection({ rows }: { rows: WebsiteBatchResult[] }) {
         </div>
         <p className="batch-filter-status" aria-live="polite">
           {filtering
-            ? `Showing ${filteredRows.length} of ${rows.length} websites`
-            : `All ${rows.length} websites`}
+            ? `Showing ${filteredRows.length} of ${displayRows.length} websites`
+            : `All ${displayRows.length} websites`}
         </p>
       </div>
 
@@ -148,7 +151,9 @@ export function BatchResultsSection({ rows }: { rows: WebsiteBatchResult[] }) {
                 return (
                   <tr
                     key={row.id}
-                    className={`batch-row batch-row-${pass ? "pass" : "fail"}`}
+                    className={`batch-row batch-row-${pass ? "pass" : "fail"}${
+                      live.scanningId === row.id ? " batch-row-scanning" : ""
+                    }`}
                   >
                     <td>{row.id}</td>
                     <td>

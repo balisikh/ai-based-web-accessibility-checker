@@ -1,14 +1,21 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { WebsiteBatchResult } from "@/lib/website-batch-results";
+import { useBatchLive } from "./BatchLiveContext";
 
 type RefreshState = "idle" | "loading" | "done" | "error";
 
 type BatchRefreshJobResponse = {
   job?: {
     status: "idle" | "running" | "done" | "failed";
-    progress?: { current: number; total: number; siteName?: string };
+    progress?: {
+      current: number;
+      total: number;
+      siteId?: number;
+      siteName?: string;
+    };
+    results?: WebsiteBatchResult[];
     date?: string;
     error?: string;
   };
@@ -38,7 +45,7 @@ export function BatchRefreshButton({
   enabled = true,
   label = "Run a live scan",
 }: BatchRefreshButtonProps) {
-  const router = useRouter();
+  const { setRows, setScanningId } = useBatchLive();
   const [state, setState] = useState<RefreshState>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -61,32 +68,41 @@ export function BatchRefreshButton({
       return;
     }
 
+    if (job.results?.length) {
+      setRows(job.results);
+    }
+    if (job.progress?.siteId) {
+      setScanningId(job.progress.siteId);
+    }
+
     if (job.status === "running") {
-      setMessage(formatProgress(job.progress));
+      setMessage(
+        `${formatProgress(job.progress)} Staying on this page — all 28 sites update here.`,
+      );
       return;
     }
 
     stopPolling();
+    setScanningId(null);
 
     if (job.status === "done") {
       setMessage(
         job.date
-          ? `Snapshot updated (${job.date}). The rest of this page stayed available.`
-          : "Snapshot updated. The rest of this page stayed available.",
+          ? `All 28 sites rescanned (${job.date}). Scores on this page are the new results.`
+          : "All 28 sites rescanned. Scores on this page are the new results.",
       );
       setState("done");
-      router.refresh();
       return;
     }
 
     setMessage(job.error ?? "Batch refresh failed.");
     setState("error");
-  }, [router, stopPolling]);
+  }, [setRows, setScanningId, stopPolling]);
 
   const onRefresh = useCallback(async () => {
     if (!enabled) {
       setMessage(
-        "Live refresh runs on this server when BATCH_REFRESH_ENABLED=1. Committed snapshots update via npm run batch:sync or the weekly GitHub batch-rescan workflow.",
+        "Rescanning all 28 sites needs Playwright on this computer. Open http://127.0.0.1:4376/batch and press Run a live scan there. This button does not open the single-URL checker.",
       );
       setState("error");
       return;
@@ -165,11 +181,6 @@ export function BatchRefreshButton({
           role="status"
         >
           {message}
-        </p>
-      ) : !enabled ? (
-        <p className="batch-refresh-status batch-refresh-status-idle">
-          Snapshot date syncs from git via weekly CI rescan or{" "}
-          <code>npm run batch:sync</code>.
         </p>
       ) : null}
     </div>

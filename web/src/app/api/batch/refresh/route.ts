@@ -30,8 +30,10 @@ export async function GET() {
     );
   }
 
-  clearBatchRefreshJobIfDone();
   const job = getBatchRefreshJob();
+  if (job.status === "done" || job.status === "failed") {
+    clearBatchRefreshJobIfDone();
+  }
   return NextResponse.json({ job });
 }
 
@@ -78,6 +80,7 @@ export async function POST(request: Request) {
       date: snapshot.date,
       meta: snapshot.meta,
       summary: snapshot.summary,
+      results: snapshot.results,
     };
   });
 

@@ -1,8 +1,10 @@
 import type { BatchSnapshotMeta, WebsiteBatchSummary } from "./batch-snapshot-types";
+import type { WebsiteBatchResult } from "./website-batch-results";
 
 export type BatchRefreshProgress = {
   current: number;
   total: number;
+  siteId?: number;
   siteName?: string;
 };
 
@@ -14,6 +16,7 @@ export type BatchRefreshJobState =
       status: "running";
       startedAt: string;
       progress: BatchRefreshProgress;
+      results?: WebsiteBatchResult[];
     }
   | {
       status: "done";
@@ -22,6 +25,7 @@ export type BatchRefreshJobState =
       date: string;
       meta: BatchSnapshotMeta;
       summary: WebsiteBatchSummary;
+      results?: WebsiteBatchResult[];
     }
   | {
       status: "failed";
@@ -43,10 +47,14 @@ export function isBatchRefreshRunning(): boolean {
   return globalJob.__lumenBatchRefreshJob?.status === "running";
 }
 
-export function setBatchRefreshProgress(progress: BatchRefreshProgress): void {
+export function setBatchRefreshProgress(
+  progress: BatchRefreshProgress,
+  results?: WebsiteBatchResult[],
+): void {
   const job = globalJob.__lumenBatchRefreshJob;
   if (job?.status === "running") {
     job.progress = progress;
+    if (results) job.results = results;
   }
 }
 
@@ -54,6 +62,7 @@ export async function runBatchRefreshJob(work: () => Promise<{
   date: string;
   meta: BatchSnapshotMeta;
   summary: WebsiteBatchSummary;
+  results?: WebsiteBatchResult[];
 }>): Promise<void> {
   if (globalJob.__lumenBatchRefreshRun) {
     return globalJob.__lumenBatchRefreshRun;
@@ -76,6 +85,7 @@ export async function runBatchRefreshJob(work: () => Promise<{
         date: result.date,
         meta: result.meta,
         summary: result.summary,
+        results: result.results,
       };
     } catch (error) {
       globalJob.__lumenBatchRefreshJob = {

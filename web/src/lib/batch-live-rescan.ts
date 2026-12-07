@@ -118,16 +118,34 @@ export async function runBatchLiveRescan(): Promise<BatchSnapshot> {
   const baseRows = prior.results;
   const total = baseRows.length;
 
+  const liveRows = baseRows.map((row) => ({ ...row }));
+  let finished = 0;
+
   const outcomes = await mapWithConcurrency(
     baseRows,
     getBatchRescanConcurrency(),
     async (site, index) => {
-      setBatchRefreshProgress({
-        current: index + 1,
-        total,
-        siteName: site.name,
-      });
+      setBatchRefreshProgress(
+        {
+          current: finished,
+          total,
+          siteId: site.id,
+          siteName: site.name,
+        },
+        liveRows.map((row) => ({ ...row })),
+      );
       const outcome = await rescanSite(site, snapshotDate);
+      liveRows[index] = outcome.row;
+      finished += 1;
+      setBatchRefreshProgress(
+        {
+          current: finished,
+          total,
+          siteId: site.id,
+          siteName: site.name,
+        },
+        liveRows.map((row) => ({ ...row })),
+      );
       return outcome;
     },
   );
