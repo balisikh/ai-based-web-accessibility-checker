@@ -47,8 +47,8 @@ export default async function BatchResultsPage() {
           </div>
           <div className="batch-head-actions">
             <BatchRefreshButton enabled={refreshEnabled} />
-            <Link href="/" className="batch-head-cta">
-              Run a live scan
+            <Link href="/" className="batch-single-link">
+              Check one URL
             </Link>
           </div>
         </div>

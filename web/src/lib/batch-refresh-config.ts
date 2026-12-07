@@ -3,8 +3,11 @@ import type { RateLimitOptions } from "./rate-limit";
 /** Whether POST /api/batch/refresh and the batch page Refresh button are active. */
 export function isBatchRefreshEnabled(): boolean {
   if (process.env.BATCH_REFRESH_ENABLED === "0") return false;
-  if (process.env.NODE_ENV === "development") return true;
-  return process.env.BATCH_REFRESH_ENABLED === "1";
+  if (process.env.BATCH_REFRESH_ENABLED === "1") return true;
+  // Vercel cannot run a 28-site Playwright rescan in the request lifecycle.
+  if (process.env.VERCEL === "1") return false;
+  // Local `next dev` and `next start` both have Chrome/Playwright.
+  return true;
 }
 
 function envInt(name: string, fallback: number): number {

@@ -2183,6 +2183,15 @@ html[data-theme="system"] .sev-pill.sev-minor {
   cursor: wait;
 }
 
+.batch-single-link {
+  align-self: center;
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .batch-refresh-status {
   margin: 0;
   font-size: 0.82rem;

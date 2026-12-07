@@ -15,8 +15,9 @@ type BatchRefreshJobResponse = {
 };
 
 type BatchRefreshButtonProps = {
-  /** When false (default production), button is visible but explains scheduled/CLI sync. */
+  /** When false (Vercel), the button explains that a full live rescan runs locally. */
   enabled?: boolean;
+  label?: string;
 };
 
 function formatProgress(progress?: {
@@ -33,7 +34,10 @@ function formatProgress(progress?: {
   return `Rescanning ${progress.current}/${progress.total}…`;
 }
 
-export function BatchRefreshButton({ enabled = true }: BatchRefreshButtonProps) {
+export function BatchRefreshButton({
+  enabled = true,
+  label = "Run a live scan",
+}: BatchRefreshButtonProps) {
   const router = useRouter();
   const [state, setState] = useState<RefreshState>("idle");
   const [message, setMessage] = useState<string | null>(null);
@@ -67,8 +71,8 @@ export function BatchRefreshButton({ enabled = true }: BatchRefreshButtonProps) 
     if (job.status === "done") {
       setMessage(
         job.date
-          ? `Snapshot updated (${job.date}). Reloading…`
-          : "Snapshot updated. Reloading…",
+          ? `Snapshot updated (${job.date}). The rest of this page stayed available.`
+          : "Snapshot updated. The rest of this page stayed available.",
       );
       setState("done");
       router.refresh();
@@ -90,7 +94,9 @@ export function BatchRefreshButton({ enabled = true }: BatchRefreshButtonProps) 
 
     stopPolling();
     setState("loading");
-    setMessage("Starting background rescan of all 28 sites…");
+    setMessage(
+      "Updating all 28 sites in the background. You can keep using this page.",
+    );
 
     try {
       const res = await fetch("/api/batch/refresh", { method: "POST" });
@@ -140,18 +146,18 @@ export function BatchRefreshButton({ enabled = true }: BatchRefreshButtonProps) 
     <div className="batch-refresh-wrap">
       <button
         type="button"
-        className="batch-refresh-btn"
+        className="batch-refresh-btn batch-head-cta"
         onClick={onRefresh}
         disabled={busy}
         aria-busy={busy}
         aria-live="polite"
         title={
           enabled
-            ? "Run a full live rescan of all 28 batch sites (background job)"
-            : "Live refresh disabled on this host — use batch:sync or scheduled CI"
+            ? "Update all 28 sites in the background. Filters, the table, and other links stay usable."
+            : "A full live rescan runs on localhost, where Playwright is available."
         }
       >
-        {busy ? "Refreshing snapshot…" : "Refresh snapshot"}
+        {busy ? "Updating snapshot…" : label}
       </button>
       {message ? (
         <p
