@@ -54,10 +54,13 @@ const globalDb = globalThis as typeof globalThis & {
 };
 
 function pgliteDataDir(): string {
-  return (
-    process.env.PGLITE_DATA_DIR ||
-    path.join(process.cwd(), "data", "lumen-pg")
-  );
+  const explicit = process.env.PGLITE_DATA_DIR?.trim();
+  if (explicit) return explicit;
+  // Vercel serverless: project filesystem is read-only except /tmp.
+  if (process.env.VERCEL === "1") {
+    return path.join("/tmp", "lumen-pg");
+  }
+  return path.join(process.cwd(), "data", "lumen-pg");
 }
 
 async function createPGliteClient(): Promise<DbClient> {

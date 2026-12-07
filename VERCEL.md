@@ -2,6 +2,8 @@
 
 **Live URL:** https://ai-based-web-accessibility-checker.vercel.app/
 
+**Production project:** Vercel project **`ai-based-web-accessibility-checker-jjq5`** (Root Directory **`web`**) serves the main `*.vercel.app` domain. The older **`ai-based-web-accessibility-checker`** project had empty deploys (~100ms, 404); do not re-attach the domain there without fixing builds first.
+
 **Local URL:** http://localhost:4376 (from `cd web && npm run build && npm run start`)
 
 The app code lives only in **`web/`**. Vercel must build **that folder**, not the repo root (which is docs + markdown only).
