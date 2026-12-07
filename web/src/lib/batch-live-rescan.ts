@@ -17,36 +17,16 @@ type RescanOutcome =
   | { ok: true; row: WebsiteBatchResult }
   | { ok: false; row: WebsiteBatchResult; error: string };
 
-async function withTimeout<T>(
-  promise: Promise<T>,
-  ms: number,
-  label: string,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)),
-          ms,
-        );
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 async function rescanSite(
   site: WebsiteBatchResult,
   snapshotDate: string,
 ): Promise<RescanOutcome> {
   try {
-    const { issues } = await withTimeout(
-      analyzeUrlWithAxe(`batch_refresh_${site.id}`, site.url),
-      getBatchRescanSiteTimeoutMs(),
-      site.name,
+    const { issues } = await analyzeUrlWithAxe(
+      `batch_refresh_${site.id}`,
+      site.url,
+      undefined,
+      { timeoutMs: getBatchRescanSiteTimeoutMs() },
     );
     const counts = countBySeverity(issues);
     const score = scoreFromIssues(issues);

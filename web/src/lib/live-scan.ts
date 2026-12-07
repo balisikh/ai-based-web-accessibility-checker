@@ -241,6 +241,7 @@ async function analyzeUrlWithAxeOnce(
   scanId: string,
   url: string,
   onProgress?: ScanProgress,
+  timeoutMs?: number,
 ): Promise<LiveScanResult> {
   await onProgress?.("fetching");
 
@@ -260,8 +261,18 @@ async function analyzeUrlWithAxeOnce(
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);
 
   const page = await context.newPage();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise =
+    timeoutMs && timeoutMs > 0
+      ? new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            void context.close().catch(() => undefined);
+            reject(new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s`));
+          }, timeoutMs);
+        })
+      : null;
 
-  try {
+  const work = (async (): Promise<LiveScanResult> => {
     await onProgress?.("rendering");
 
     const response = await gotoScanUrl(page, url);
@@ -295,7 +306,15 @@ async function analyzeUrlWithAxeOnce(
     const pageTitle = await page.title().catch(() => undefined);
 
     return { issues, pageTitle };
+  })();
+  // A timeout rejects first; swallow the later "target closed" from the scan.
+  void work.catch(() => undefined);
+
+  try {
+    if (timeoutPromise) return await Promise.race([work, timeoutPromise]);
+    return await work;
   } finally {
+    if (timer) clearTimeout(timer);
     await context.close().catch(() => undefined);
   }
 }
@@ -331,9 +350,15 @@ export async function analyzeUrlWithAxe(
   scanId: string,
   url: string,
   onProgress?: ScanProgress,
+  options?: { timeoutMs?: number },
 ): Promise<LiveScanResult> {
   try {
-    return await analyzeUrlWithAxeOnce(scanId, url, onProgress);
+    return await analyzeUrlWithAxeOnce(
+      scanId,
+      url,
+      onProgress,
+      options?.timeoutMs,
+    );
   } catch (firstError) {
     const firstMessage =
       firstError instanceof Error ? firstError.message : String(firstError);
@@ -351,7 +376,12 @@ export async function analyzeUrlWithAxe(
     }
 
     try {
-      return await analyzeUrlWithAxeOnce(scanId, url, onProgress);
+      return await analyzeUrlWithAxeOnce(
+        scanId,
+        url,
+        onProgress,
+        options?.timeoutMs,
+      );
     } catch (secondError) {
       rethrowScanError(secondError);
     }

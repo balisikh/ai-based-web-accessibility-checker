@@ -4,7 +4,7 @@ import type { RateLimitOptions } from "./rate-limit";
 export function isBatchRefreshEnabled(): boolean {
   if (process.env.BATCH_REFRESH_ENABLED === "0") return false;
   if (process.env.BATCH_REFRESH_ENABLED === "1") return true;
-  // Vercel cannot run a 28-site Playwright rescan in the request lifecycle.
+  // Vercel uses the streaming route. Leave the background job off.
   if (process.env.VERCEL === "1") return false;
   // Local `next dev` and `next start` both have Chrome/Playwright.
   return true;
@@ -33,9 +33,9 @@ export function getBatchRefreshRateLimit(): RateLimitOptions {
   };
 }
 
-/** Parallel live rescans during batch refresh. Vercel uses 1 browser at a time. */
+/** Parallel live rescans during batch refresh. Two at a time still fits the 300s host limit. */
 export function getBatchRescanConcurrency(): number {
-  const fallback = process.env.VERCEL === "1" ? 1 : 2;
+  const fallback = 2;
   return Math.min(6, Math.max(1, envInt("BATCH_RESCAN_CONCURRENCY", fallback)));
 }
 
