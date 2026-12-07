@@ -22,8 +22,10 @@ type BatchRefreshJobResponse = {
 };
 
 type BatchRefreshButtonProps = {
-  /** When false (Vercel), the button explains that a full live rescan runs locally. */
+  /** When false, a full Playwright rescan is not available on this host. */
   enabled?: boolean;
+  /** Vercel keeps the scan on one request. Localhost uses a background job. */
+  mode?: "background" | "stream";
   label?: string;
 };
 
@@ -41,8 +43,19 @@ function formatProgress(progress?: {
   return `Rescanning ${progress.current}/${progress.total}…`;
 }
 
+const SESSION_KEY = "lumen-batch-live-rows";
+
+function rememberRows(rows: WebsiteBatchResult[]) {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(rows));
+  } catch {
+    // Private mode or a full quota should not stop the scan.
+  }
+}
+
 export function BatchRefreshButton({
   enabled = true,
+  mode = "background",
   label = "Run a live scan",
 }: BatchRefreshButtonProps) {
   const { setRows, setScanningId } = useBatchLive();
@@ -70,6 +83,7 @@ export function BatchRefreshButton({
 
     if (job.results?.length) {
       setRows(job.results);
+      rememberRows(job.results);
     }
     if (job.progress?.siteId) {
       setScanningId(job.progress.siteId);
@@ -102,7 +116,7 @@ export function BatchRefreshButton({
   const onRefresh = useCallback(async () => {
     if (!enabled) {
       setMessage(
-        "Rescanning all 28 sites needs Playwright on this computer. Open http://127.0.0.1:4376/batch and press Run a live scan there. This button does not open the single-URL checker.",
+        "Rescanning all 28 sites is not available on this host.",
       );
       setState("error");
       return;
@@ -111,8 +125,77 @@ export function BatchRefreshButton({
     stopPolling();
     setState("loading");
     setMessage(
-      "Updating all 28 sites in the background. You can keep using this page.",
+      mode === "stream"
+        ? "Rescanning all 28 sites on this page. You can keep using the table."
+        : "Updating all 28 sites in the background. You can keep using this page.",
     );
+
+    if (mode === "stream") {
+      let finished = false;
+      const applyStreamJob = (job: NonNullable<BatchRefreshJobResponse["job"]>) => {
+        if (job.results?.length) {
+          setRows(job.results);
+          rememberRows(job.results);
+        }
+        if (job.progress?.siteId) setScanningId(job.progress.siteId);
+        if (job.status === "running") {
+          setMessage(
+            `${formatProgress(job.progress)} Staying on this page — all 28 sites update here.`,
+          );
+          return;
+        }
+        setScanningId(null);
+        finished = true;
+        if (job.status === "done") {
+          setMessage(
+            job.date
+              ? `All 28 sites rescanned (${job.date}). Scores on this page are the new results.`
+              : "All 28 sites rescanned. Scores on this page are the new results.",
+          );
+          setState("done");
+          return;
+        }
+        setMessage(job.error ?? "Batch refresh failed.");
+        setState("error");
+      };
+
+      try {
+        const res = await fetch("/api/batch/refresh/stream", { method: "POST" });
+        if (!res.ok || !res.body) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          setMessage(body.error ?? "Could not start the live rescan.");
+          setState("error");
+          return;
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        const consume = (line: string) => {
+          if (!line.trim()) return;
+          const parsed = JSON.parse(line) as BatchRefreshJobResponse;
+          if (parsed.job) applyStreamJob(parsed.job);
+        };
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buffer += decoder.decode(chunk.value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) consume(line);
+        }
+        if (buffer.trim()) consume(buffer);
+        if (!finished) {
+          setScanningId(null);
+          setMessage("The live rescan ended before all 28 sites were reported.");
+          setState("error");
+        }
+      } catch {
+        setMessage("The live rescan connection dropped before all 28 sites finished.");
+        setState("error");
+        setScanningId(null);
+      }
+      return;
+    }
 
     try {
       const res = await fetch("/api/batch/refresh", { method: "POST" });
@@ -154,7 +237,7 @@ export function BatchRefreshButton({
       setMessage("Network error — could not reach the refresh API.");
       setState("error");
     }
-  }, [enabled, pollJob, stopPolling]);
+  }, [enabled, mode, pollJob, setRows, setScanningId, stopPolling]);
 
   const busy = state === "loading";
 

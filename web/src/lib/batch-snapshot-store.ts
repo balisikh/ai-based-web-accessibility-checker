@@ -17,11 +17,12 @@ export type {
 } from "./batch-snapshot-types";
 export { batchResyncDetailFromMeta } from "./batch-snapshot-types";
 
-const SNAPSHOT_PATH = path.join(
-  process.cwd(),
-  "data",
-  "batch-live-snapshot.json",
-);
+function snapshotPath(): string {
+  if (process.env.VERCEL === "1") {
+    return path.join("/tmp", "lumen-batch-snapshot.json");
+  }
+  return path.join(process.cwd(), "data", "batch-live-snapshot.json");
+}
 
 export function computeBatchSummary(
   results: WebsiteBatchResult[],
@@ -57,7 +58,7 @@ function staticSnapshot(): BatchSnapshot {
 
 async function readLiveSnapshot(): Promise<BatchSnapshot | null> {
   try {
-    const raw = await fs.readFile(SNAPSHOT_PATH, "utf8");
+    const raw = await fs.readFile(snapshotPath(), "utf8");
     const parsed = JSON.parse(raw) as BatchSnapshot;
     if (
       !parsed?.results?.length ||
@@ -87,6 +88,7 @@ export async function getBatchSnapshotSource(): Promise<"live" | "committed"> {
 }
 
 export async function saveBatchSnapshot(snapshot: BatchSnapshot): Promise<void> {
-  await fs.mkdir(path.dirname(SNAPSHOT_PATH), { recursive: true });
-  await fs.writeFile(SNAPSHOT_PATH, JSON.stringify(snapshot, null, 2), "utf8");
+  const target = snapshotPath();
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, JSON.stringify(snapshot, null, 2), "utf8");
 }

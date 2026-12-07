@@ -3,6 +3,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -40,6 +41,19 @@ export function BatchLiveProvider({
 }) {
   const [rows, setRows] = useState(initialRows);
   const [scanningId, setScanningId] = useState<number | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("lumen-batch-live-rows");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as WebsiteBatchResult[];
+      if (Array.isArray(parsed) && parsed.length === initialRows.length) {
+        setRows(parsed);
+      }
+    } catch {
+      // Ignore a stale or unreadable browser copy.
+    }
+  }, [initialRows.length]);
 
   const summary = useMemo(() => {
     const passedRows = rows.filter((row) =>

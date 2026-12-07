@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
     "axe-core",
     "pg",
     "@electric-sql/pglite",
+    "@sparticuz/chromium",
   ],
 };
 

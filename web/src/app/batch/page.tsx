@@ -1,6 +1,9 @@
 import { JsonLd } from "@/components/JsonLd";
 import { pageMetadata } from "@/lib/seo";
-import { isBatchRefreshEnabled } from "@/lib/batch-refresh-config";
+import {
+  isBatchRefreshEnabled,
+  isVercelBatchStreamEnabled,
+} from "@/lib/batch-refresh-config";
 import {
   batchResyncDetailFromMeta,
   getBatchSnapshot,
@@ -30,6 +33,7 @@ export default async function BatchResultsPage() {
   const snapshot = await getBatchSnapshot();
   const { results, date, meta } = snapshot;
   const refreshEnabled = isBatchRefreshEnabled();
+  const vercelStream = isVercelBatchStreamEnabled();
 
   return (
     <BatchLiveProvider initialRows={results}>
@@ -48,7 +52,10 @@ export default async function BatchResultsPage() {
             </p>
           </div>
           <div className="batch-head-actions">
-            <BatchRefreshButton enabled={refreshEnabled} />
+            <BatchRefreshButton
+              enabled={refreshEnabled || vercelStream}
+              mode={vercelStream ? "stream" : "background"}
+            />
           </div>
         </div>
 

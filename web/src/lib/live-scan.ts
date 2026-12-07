@@ -36,19 +36,33 @@ async function getBrowser(): Promise<Browser> {
   }
 
   if (!browserPromise) {
-    const launchOptions: Parameters<typeof chromium.launch>[0] = {
-      headless: true,
-      args: ["--disable-dev-shm-usage", "--disable-gpu"],
-    };
-    if (process.env.PLAYWRIGHT_CHROMIUM !== "1" && process.env.CI !== "true") {
-      launchOptions.channel = "chrome";
-    }
-    browserPromise = chromium.launch(launchOptions).catch((error) => {
+    browserPromise = launchBrowser().catch((error) => {
       resetBrowserInstance();
       throw error;
     });
   }
   return browserPromise;
+}
+
+async function launchBrowser(): Promise<Browser> {
+  if (process.env.VERCEL === "1") {
+    const { default: serverlessChromium } = await import("@sparticuz/chromium");
+    serverlessChromium.setGraphicsMode = false;
+    return chromium.launch({
+      args: serverlessChromium.args,
+      executablePath: await serverlessChromium.executablePath(),
+      headless: true,
+    });
+  }
+
+  const launchOptions: Parameters<typeof chromium.launch>[0] = {
+    headless: true,
+    args: ["--disable-dev-shm-usage", "--disable-gpu"],
+  };
+  if (process.env.PLAYWRIGHT_CHROMIUM !== "1" && process.env.CI !== "true") {
+    launchOptions.channel = "chrome";
+  }
+  return chromium.launch(launchOptions);
 }
 
 function friendlyLaunchError(error: unknown): string {

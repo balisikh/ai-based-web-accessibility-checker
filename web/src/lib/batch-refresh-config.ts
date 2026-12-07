@@ -33,12 +33,19 @@ export function getBatchRefreshRateLimit(): RateLimitOptions {
   };
 }
 
-/** Parallel live rescans during batch refresh (default 2 — balance speed vs RAM). */
+/** Parallel live rescans during batch refresh. Vercel uses 1 browser at a time. */
 export function getBatchRescanConcurrency(): number {
-  return Math.min(6, Math.max(1, envInt("BATCH_RESCAN_CONCURRENCY", 2)));
+  const fallback = process.env.VERCEL === "1" ? 1 : 2;
+  return Math.min(6, Math.max(1, envInt("BATCH_RESCAN_CONCURRENCY", fallback)));
 }
 
 /** Fail a single batch site after this many ms (avoid one URL blocking the whole run). */
 export function getBatchRescanSiteTimeoutMs(): number {
-  return envInt("BATCH_RESCAN_SITE_TIMEOUT_MS", 90_000);
+  const fallback = process.env.VERCEL === "1" ? 20_000 : 90_000;
+  return envInt("BATCH_RESCAN_SITE_TIMEOUT_MS", fallback);
+}
+
+/** Vercel runs the 28-site rescan inside one request instead of a background job. */
+export function isVercelBatchStreamEnabled(): boolean {
+  return process.env.VERCEL === "1" && process.env.BATCH_REFRESH_ENABLED !== "0";
 }
