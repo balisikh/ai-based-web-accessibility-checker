@@ -18,6 +18,17 @@ const nextConfig: NextConfig = {
     "@electric-sql/pglite",
     "@sparticuz/chromium",
   ],
+  // The Chromium pack is not imported by JS, so the tracer omits `bin/` unless listed.
+  outputFileTracingIncludes: {
+    "/api/batch/refresh/stream": [
+      "./node_modules/@sparticuz/chromium/bin/**/*",
+    ],
+    "/api/batch/refresh": ["./node_modules/@sparticuz/chromium/bin/**/*"],
+    "/api/scans": ["./node_modules/@sparticuz/chromium/bin/**/*"],
+    "/api/worker/scans/[id]/run": [
+      "./node_modules/@sparticuz/chromium/bin/**/*",
+    ],
+  },
 };
 
 export default nextConfig;
