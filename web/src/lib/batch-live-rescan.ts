@@ -23,7 +23,7 @@ import type { WebsiteBatchResult } from "./website-batch-results";
 
 type RescanOutcome =
   | { ok: true; row: WebsiteBatchResult }
-  | { ok: false; row: WebsiteBatchResult; error: string };
+  | { ok: false; row: WebsiteBatchResult; error: string; retry?: boolean };
 
 async function rescanSite(
   site: WebsiteBatchResult,
@@ -224,6 +224,7 @@ export async function runBatchLiveRescan(options?: {
         const outcome: RescanOutcome = {
           ok: false,
           error: "host time limit",
+          retry: true,
           row: { ...site, date: snapshotDate, note },
         };
         liveRows[index] = outcome.row;
@@ -236,6 +237,7 @@ export async function runBatchLiveRescan(options?: {
         const outcome: RescanOutcome = {
           ok: false,
           error: "scan browser closed",
+          retry: true,
           row: {
             ...site,
             date: snapshotDate,
@@ -282,7 +284,11 @@ export async function runBatchLiveRescan(options?: {
     results,
     summary: computeBatchSummary(results),
     siteOutcomes: options?.chunk
-      ? counted.map((outcome) => ({ id: outcome.row.id, ok: outcome.ok }))
+      ? counted.map((outcome) => ({
+          id: outcome.row.id,
+          ok: outcome.ok,
+          retry: !outcome.ok && outcome.retry === true,
+        }))
       : undefined,
   };
 }

@@ -63,7 +63,7 @@ function doneMessage(job: NonNullable<BatchRefreshJobResponse["job"]>): string {
 const STORED_SNAPSHOT_KEY = "lumen-batch-live-snapshot";
 const PARALLEL_GROUPS = 4;
 
-type SiteOutcome = { id: number; ok: boolean };
+type SiteOutcome = { id: number; ok: boolean; retry?: boolean };
 
 type StreamJob = NonNullable<BatchRefreshJobResponse["job"]> & {
   siteOutcomes?: SiteOutcome[];
@@ -212,13 +212,13 @@ export function BatchRefreshButton({
     if (mode === "stream") {
       const initialRows = rows.map((row) => ({ ...row }));
       const merged = initialRows.map((row) => ({ ...row }));
-      const seen = new Set<number>();
       const outcomes = new Map<number, boolean>();
       let activeName: string | undefined;
       const total = merged.length || 28;
+      const checkedCount = () => outcomes.size;
 
       const showProgress = () => {
-        setMessage(parallelMessage(seen.size, total, activeName));
+        setMessage(parallelMessage(checkedCount(), total, activeName));
       };
 
       const applyChunk = (group: number[], job: StreamJob) => {
@@ -229,13 +229,16 @@ export function BatchRefreshButton({
         if (job.progress?.siteId && owned.has(job.progress.siteId)) {
           setScanningId(job.progress.siteId);
         }
-        for (const id of job.progress?.finishedIds ?? []) {
-          if (owned.has(id)) seen.add(id);
+        const finished = new Set(
+          (job.progress?.finishedIds ?? []).filter((id) => owned.has(id)),
+        );
+        for (const id of finished) {
+          if (!outcomes.has(id)) outcomes.set(id, true);
         }
         let changed = false;
         if (job.results?.length) {
           for (const row of job.results) {
-            if (!owned.has(row.id) || !seen.has(row.id)) continue;
+            if (!finished.has(row.id)) continue;
             const index = merged.findIndex((item) => item.id === row.id);
             if (index >= 0) {
               merged[index] = row;
@@ -245,8 +248,8 @@ export function BatchRefreshButton({
         }
         for (const outcome of job.siteOutcomes ?? []) {
           if (!owned.has(outcome.id)) continue;
-          outcomes.set(outcome.id, outcome.ok);
-          seen.add(outcome.id);
+          if (!outcome.ok && outcome.retry) outcomes.delete(outcome.id);
+          else outcomes.set(outcome.id, outcome.ok);
         }
         if (changed) {
           setSnapshot({ rows: merged.map((row) => ({ ...row })) });
@@ -276,8 +279,8 @@ export function BatchRefreshButton({
       };
 
       const runGroup = async (group: number[]) => {
-        let pending = group;
-        for (let wave = 0; wave < 2 && pending.length > 0; wave += 1) {
+        let pending = group.filter((id) => !outcomes.has(id));
+        for (let wave = 0; wave < 3 && pending.length > 0; wave += 1) {
           const requested = [...pending];
           let started = false;
           for (let busy = 0; busy < 24 && !started; busy += 1) {
@@ -288,7 +291,7 @@ export function BatchRefreshButton({
                 body: JSON.stringify({
                   parallel: true,
                   onlyIds: requested,
-                  results: initialRows,
+                  results: merged.map((row) => ({ ...row })),
                 }),
               });
               if (res.status === 409) {
@@ -299,30 +302,40 @@ export function BatchRefreshButton({
                 }
                 break;
               }
-              if (!res.ok || !res.body) break;
+              if (!res.ok || !res.body) {
+                await sleep(3_000);
+                continue;
+              }
               started = true;
               await readChunkStream(res, requested);
             } catch {
-              break;
+              await sleep(3_000);
             }
           }
-          pending = requested.filter((id) => !seen.has(id));
+          pending = requested.filter((id) => !outcomes.has(id));
         }
       };
 
       try {
         const ids = initialRows.map((row) => row.id);
         await Promise.all(groupIds(ids).map((group) => runGroup(group)));
+        let leftovers = ids.filter((id) => !outcomes.has(id));
+        for (let pass = 0; pass < 3 && leftovers.length > 0; pass += 1) {
+          activeName = undefined;
+          setMessage(
+            `Checking the remaining ${leftovers.length} sites on this page…`,
+          );
+          await runGroup(leftovers);
+          leftovers = ids.filter((id) => !outcomes.has(id));
+        }
         setScanningId(null);
-        if (seen.size === 0) {
+        if (outcomes.size === 0) {
           setMessage("The live rescan could not start. Press Run a live scan again.");
           setState("error");
           return;
         }
         const date = new Date().toISOString().slice(0, 10);
-        const rescannedFailed = merged.filter(
-          (row) => outcomes.get(row.id) === false || !seen.has(row.id),
-        ).length;
+        const rescannedFailed = merged.filter((row) => outcomes.get(row.id) !== true).length;
         const rescannedOk = merged.length - rescannedFailed;
         const meta = snapshotMeta(date, {
           date,
