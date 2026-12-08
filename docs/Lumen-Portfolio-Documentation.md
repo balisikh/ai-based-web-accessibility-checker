@@ -70,6 +70,82 @@ Lumen scans a public URL for WCAG-oriented accessibility issues, returns a clear
 
 ---
 
+## Full summary of work completed
+
+This is the record of Lumen from the first working checker to the live site on **8 December 2026**. Localhost is http://127.0.0.1:4376. The live site is https://ai-based-web-accessibility-checker.vercel.app.
+
+### The checker
+
+- Built a Next.js app that takes one public URL and scans it with Playwright and axe-core.
+- The home page has the URL field, **Check accessibility**, progress, a score, severity counts, and issue details with WCAG references.
+- Pass means score **85 or higher** and **zero** critical issues. Anything else is Fail.
+- Invalid URLs and private addresses are blocked. Scans are rate-limited.
+- Results can be exported as JSON. A PDF report export is included for a single scan.
+- AI fix tips are optional and stay off unless an API key is set. They never change the score.
+- No account is required. Scans are stored in Postgres when `DATABASE_URL` is set, otherwise in local PGlite.
+- The app runs on port **4376**. Local scans use the Chrome already installed on the machine.
+
+### The 28-site batch
+
+- Added a batch page for 28 fixed public pages, one page per site, not a crawl of every link on those sites.
+- The page shows tested, passed, failed, total issues, severity totals, and a row or card for each site with notes and recommended actions.
+- The saved record in use is **8 December 2026**: **28** tested, **10 pass**, **18 fail**, **381** issues (121 critical, 34 serious, 199 moderate, 27 minor).
+- **27 of 28** sites were scanned live. Amazon UK kept its previous score.
+- Pass sites: Google UK, YouTube, BBC iPlayer, BBC News, Disney+ UK, GitHub balisikh, Google Maps, eBay UK, Lidl UK, Wikipedia.
+- The other 18 sites fail, including example.com (score 37) and the W3C bad demo.
+- **Run a live scan** on the batch page rescans those 28 sites and stays on the page. One address belongs on **Checker**.
+
+### Making the live site actually serve the app
+
+- The production site is the Vercel project that owns `ai-based-web-accessibility-checker.vercel.app`. An empty project at the repository root was returning 404s.
+- The app is built from the `web` folder only. There is no root `vercel.json`.
+- Install skips the Playwright browser download. The live scan uses `@sparticuz/chromium` packed into the scan routes.
+- Serverless functions stay at the host maximum of **300 seconds**. Function memory was not raised.
+- `SCAN_WORKER_URL` is not pointed at the live site itself. `BATCH_REFRESH_ENABLED` stays unset on Vercel.
+- Local PGlite on Vercel uses `/tmp`, so it does not survive from one server to the next.
+
+### Making a live scan finish all 28 sites
+
+- Copying the localhost settings (four pages at once, 20 seconds each) stalled the live count or ended the run early. The live browser is one process and cannot carry that load.
+- The 28 sites are split into **four groups**. Each group opens its own browser and checks **two** sites at a time. A busy server returns 409 so the page tries another.
+- Each live site is allowed **12 seconds**. A site that does not finish keeps its previous score.
+- A group that the host cuts off is continued. Sites that already have an outcome are not scanned again. A successful run does not start a second full pass.
+- The button shows a progress count, from “0 of 28” through “28 of 28”, and highlights the row being scanned.
+- The five-minute limit is the longest the host will let one request run. It is not the target time. A complete 28-site live scan cannot be forced down to one minute without leaving slow sites on their old scores.
+- Localhost stays faster: installed Chrome, four sites at a time, no host cutoff.
+
+### Making every record show 8 December
+
+- The batch page, home page, search text, and “Changed this resync” line all say **2026-12-08** and **10 pass / 18 fail**.
+- The backup list in the project, `TEST_RESULTS.md`, `TEST_PLAN.md`, and this portfolio document use that same record.
+- Older text that said **30 November**, **Last resync 2026-11-30**, or **8 pass / 20 fail** was removed from the pages and documents people use.
+- YouTube is recorded as a clean pass on 8 December. example.com is recorded as a fail.
+
+### Stopping a thinner scan from covering the full result
+
+- A live scan that finished only 18 sites had been saved in the browser and was covering the full 27-of-28 record. That browser showed 9 pass and 19 fail.
+- A saved browser run now replaces the shared record only when it finishes every site and scans at least as many sites successfully.
+- On the same day, a tie keeps the shared snapshot. A thinner rerun is discarded on reload.
+- The page that is running a scan still updates live. The stored record is not replaced until the run qualifies.
+
+### Sharing a finished live scan with every visitor
+
+- Before this step, a finished scan on the live site updated only the browser that pressed the button. Everyone else kept the committed 8 December snapshot.
+- A private Blob store is now connected to the live project. Health on the live site reports `batchStore: shared`.
+- Each group of the scan writes the sites it finished. When all **28** sites have an outcome, that full result is stored.
+- The next visitor, including a new browser, sees that stored result. Until a new scan finishes, the page still shows the 8 December record.
+- Localhost keeps its own copy on this machine and does not replace the live site.
+- `TEST_RESULTS.md` and the portfolio notes stay on 8 December until a new run is written into the project.
+
+### Left out of this version on purpose
+
+- A whole-site crawl that follows links and scans many pages of one website.
+- Accounts, sign-in, and saved scan history.
+- Signed-in or staging pages behind a login.
+- A separate always-on Chrome worker. That remains the way to bring the live button closer to localhost speed, and it is not required to use the checker today.
+
+---
+
 ## UI screenshots (styled layout)
 
 <!-- SCREENSHOTS -->

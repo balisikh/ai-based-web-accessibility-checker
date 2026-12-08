@@ -33,7 +33,7 @@
 </head>
 <body>
 <h1>Lumen — Portfolio Documentation</h1>
-<p>AI-Based Web Accessibility Checker</p>
+<p>Scan any public page for WCAG accessibility issues, with optional AI fix guidance</p>
 <p>Repository: https://github.com/balisikh/ai-based-web-accessibility-checker</p>
 <p>Local app: http://localhost:4376</p>
 <p>Document date: <strong>2026-12-08</strong> (website batch <strong>10 pass / 18 fail</strong>)</p>
@@ -91,6 +91,79 @@
 <tr><td><strong>Browser (CI/Docker)</strong></td><td><strong>Chromium</strong></td><td><code>PLAYWRIGHT_CHROMIUM=1</code> / <code>playwright install chromium</code> in CI and container</td></tr>
 </table>
 <p><strong>Note:</strong> TypeScript and JavaScript are both part of the stack — you <strong>write</strong> TypeScript; <strong>Node and the browser run</strong> JavaScript after compile. <strong>CSS</strong> (not a separate CSS framework file per component) drives all visual design in <code>globals.css</code> with Tailwind v4 integration. <strong>Git</strong> is essential to the workflow: every push triggers CI; weekly batch rescan <strong>commits</strong> updated snapshot data to <code>main</code>.</p>
+<hr />
+<h2>Full summary of work completed</h2>
+<p>This is the record of Lumen from the first working checker to the live site on <strong>8 December 2026</strong>. Localhost is http://127.0.0.1:4376. The live site is https://ai-based-web-accessibility-checker.vercel.app.</p>
+<h3>The checker</h3>
+<ul>
+<li>Built a Next.js app that takes one public URL and scans it with Playwright and axe-core.</li>
+<li>The home page has the URL field, <strong>Check accessibility</strong>, progress, a score, severity counts, and issue details with WCAG references.</li>
+<li>Pass means score <strong>85 or higher</strong> and <strong>zero</strong> critical issues. Anything else is Fail.</li>
+<li>Invalid URLs and private addresses are blocked. Scans are rate-limited.</li>
+<li>Results can be exported as JSON. A PDF report export is included for a single scan.</li>
+<li>AI fix tips are optional and stay off unless an API key is set. They never change the score.</li>
+<li>No account is required. Scans are stored in Postgres when <code>DATABASE_URL</code> is set, otherwise in local PGlite.</li>
+<li>The app runs on port <strong>4376</strong>. Local scans use the Chrome already installed on the machine.</li>
+</ul>
+<h3>The 28-site batch</h3>
+<ul>
+<li>Added a batch page for 28 fixed public pages, one page per site, not a crawl of every link on those sites.</li>
+<li>The page shows tested, passed, failed, total issues, severity totals, and a row or card for each site with notes and recommended actions.</li>
+<li>The saved record in use is <strong>8 December 2026</strong>: <strong>28</strong> tested, <strong>10 pass</strong>, <strong>18 fail</strong>, <strong>381</strong> issues (121 critical, 34 serious, 199 moderate, 27 minor).</li>
+<li><strong>27 of 28</strong> sites were scanned live. Amazon UK kept its previous score.</li>
+<li>Pass sites: Google UK, YouTube, BBC iPlayer, BBC News, Disney+ UK, GitHub balisikh, Google Maps, eBay UK, Lidl UK, Wikipedia.</li>
+<li>The other 18 sites fail, including example.com (score 37) and the W3C bad demo.</li>
+<li><strong>Run a live scan</strong> on the batch page rescans those 28 sites and stays on the page. One address belongs on <strong>Checker</strong>.</li>
+</ul>
+<h3>Making the live site actually serve the app</h3>
+<ul>
+<li>The production site is the Vercel project that owns <code>ai-based-web-accessibility-checker.vercel.app</code>. An empty project at the repository root was returning 404s.</li>
+<li>The app is built from the <code>web</code> folder only. There is no root <code>vercel.json</code>.</li>
+<li>Install skips the Playwright browser download. The live scan uses <code>@sparticuz/chromium</code> packed into the scan routes.</li>
+<li>Serverless functions stay at the host maximum of <strong>300 seconds</strong>. Function memory was not raised.</li>
+<li><code>SCAN_WORKER_URL</code> is not pointed at the live site itself. <code>BATCH_REFRESH_ENABLED</code> stays unset on Vercel.</li>
+<li>Local PGlite on Vercel uses <code>/tmp</code>, so it does not survive from one server to the next.</li>
+</ul>
+<h3>Making a live scan finish all 28 sites</h3>
+<ul>
+<li>Copying the localhost settings (four pages at once, 20 seconds each) stalled the live count or ended the run early. The live browser is one process and cannot carry that load.</li>
+<li>The 28 sites are split into <strong>four groups</strong>. Each group opens its own browser and checks <strong>two</strong> sites at a time. A busy server returns 409 so the page tries another.</li>
+<li>Each live site is allowed <strong>12 seconds</strong>. A site that does not finish keeps its previous score.</li>
+<li>A group that the host cuts off is continued. Sites that already have an outcome are not scanned again. A successful run does not start a second full pass.</li>
+<li>The button shows a progress count, from “0 of 28” through “28 of 28”, and highlights the row being scanned.</li>
+<li>The five-minute limit is the longest the host will let one request run. It is not the target time. A complete 28-site live scan cannot be forced down to one minute without leaving slow sites on their old scores.</li>
+<li>Localhost stays faster: installed Chrome, four sites at a time, no host cutoff.</li>
+</ul>
+<h3>Making every record show 8 December</h3>
+<ul>
+<li>The batch page, home page, search text, and “Changed this resync” line all say <strong>2026-12-08</strong> and <strong>10 pass / 18 fail</strong>.</li>
+<li>The backup list in the project, <code>TEST_RESULTS.md</code>, <code>TEST_PLAN.md</code>, and this portfolio document use that same record.</li>
+<li>Older text that said <strong>30 November</strong>, <strong>Last resync 2026-11-30</strong>, or <strong>8 pass / 20 fail</strong> was removed from the pages and documents people use.</li>
+<li>YouTube is recorded as a clean pass on 8 December. example.com is recorded as a fail.</li>
+</ul>
+<h3>Stopping a thinner scan from covering the full result</h3>
+<ul>
+<li>A live scan that finished only 18 sites had been saved in the browser and was covering the full 27-of-28 record. That browser showed 9 pass and 19 fail.</li>
+<li>A saved browser run now replaces the shared record only when it finishes every site and scans at least as many sites successfully.</li>
+<li>On the same day, a tie keeps the shared snapshot. A thinner rerun is discarded on reload.</li>
+<li>The page that is running a scan still updates live. The stored record is not replaced until the run qualifies.</li>
+</ul>
+<h3>Sharing a finished live scan with every visitor</h3>
+<ul>
+<li>Before this step, a finished scan on the live site updated only the browser that pressed the button. Everyone else kept the committed 8 December snapshot.</li>
+<li>A private Blob store is now connected to the live project. Health on the live site reports <code>batchStore: shared</code>.</li>
+<li>Each group of the scan writes the sites it finished. When all <strong>28</strong> sites have an outcome, that full result is stored.</li>
+<li>The next visitor, including a new browser, sees that stored result. Until a new scan finishes, the page still shows the 8 December record.</li>
+<li>Localhost keeps its own copy on this machine and does not replace the live site.</li>
+<li><code>TEST_RESULTS.md</code> and the portfolio notes stay on 8 December until a new run is written into the project.</li>
+</ul>
+<h3>Left out of this version on purpose</h3>
+<ul>
+<li>A whole-site crawl that follows links and scans many pages of one website.</li>
+<li>Accounts, sign-in, and saved scan history.</li>
+<li>Signed-in or staging pages behind a login.</li>
+<li>A separate always-on Chrome worker. That remains the way to bring the live button closer to localhost speed, and it is not required to use the checker today.</li>
+</ul>
 <hr />
 <h2>UI screenshots (styled layout)</h2>
 <figure class="shot-desktop"><figcaption>Home — accessibility checker (hero)</figcaption><img src="screenshots/pdf/home-desktop.png" alt="Home — accessibility checker (hero)" /></figure>
@@ -212,15 +285,15 @@
 <tr><td><strong>Why we use it</strong></td><td>Demonstrates Lumen on real-world pages instantly — no waiting for 28 live scans on every visit.</td></tr>
 <tr><td><strong>Key purpose</strong></td><td>Portfolio proof and regression benchmark across diverse site types (SPAs, media, e-commerce, docs).</td></tr>
 <tr><td><strong>How we implemented it</strong></td><td><code>website-batch-results.ts</code> — committed snapshot. <code>/batch</code> page renders summary tiles + sortable table. Fail guidance in <code>website-batch-fail-guidance.ts</code>. Unified date via <code>getBatchSnapshot()</code> in <code>batch-snapshot-store.ts</code>.</td></tr>
-<tr><td><strong>How to use it</strong></td><td>Nav → <strong>Batch results</strong>. Review Pass/Fail, scores, severities. <strong>Run a live scan</strong> rescans all 28 sites on that page. One URL belongs on <strong>Checker</strong>.</td></tr>
+<tr><td><strong>How to use it</strong></td><td>Nav → <strong>Batch results</strong>. Review Pass/Fail, scores, and severities. <strong>Run a live scan</strong> rescans all 28 sites on that page. One URL belongs on <strong>Checker</strong>.</td></tr>
 </table>
 <hr />
 <h3>10. Run a live scan (28 sites)</h3>
 <table>
 <tr><th><strong>What it is</strong></th><th>A button on <code>/batch</code> that live-rescans all 28 sites and saves a runtime JSON snapshot.</th></tr>
 <tr><td><strong>Why we use it</strong></td><td>Keeps the dashboard up to date without a manual CLI run or waiting for weekly CI.</td></tr>
-<tr><td><strong>Key purpose</strong></td><td>Fast refresh (~under 2 minutes) without blocking the rest of the app.</td></tr>
-<tr><td><strong>How we implemented it</strong></td><td>Localhost: <code>POST /api/batch/refresh</code> returns <strong>202</strong> and the button polls every 2s. Installed Chrome, four sites at a time. Live site: <code>POST /api/batch/refresh/stream</code> splits the 28 sites into four groups, two sites at a time. Leave <code>BATCH_REFRESH_ENABLED</code> unset on Vercel.</td></tr>
+<tr><td><strong>Key purpose</strong></td><td>Update all 28 sites from the batch page while the rest of the app stays usable.</td></tr>
+<tr><td><strong>How we implemented it</strong></td><td>Localhost: <code>POST /api/batch/refresh</code> returns <strong>202</strong> and the button polls every 2s. Installed Chrome, four sites at a time. Live site: <code>POST /api/batch/refresh/stream</code> splits the 28 sites into four groups, two sites at a time. <code>BatchRefreshButton.tsx</code> shows the finished count on the same page. Leave <code>BATCH_REFRESH_ENABLED</code> unset on Vercel.</td></tr>
 <tr><td><strong>How to use it</strong></td><td><code>/batch</code> → <strong>Run a live scan</strong>. Stay on the page until all 28 sites have an outcome. One URL belongs on <strong>Checker</strong>.</td></tr>
 </table>
 <hr />
@@ -406,14 +479,14 @@
 <tr><th><strong>What it does</strong></th><th>Shows a pre-computed Pass/Fail dashboard for 28 diverse public websites: summary tiles (tested, passed, failed, issue totals), sortable table (score, severities, date), Pass/Fail badges, and contextual notes for tricky sites.</th></tr>
 <tr><td><strong>Why it exists</strong></td><td>Proves Lumen on real-world pages instantly — media SPAs, e-commerce, docs, intentional bad demo (W3C) — without making every visitor wait for 28 live scans.</td></tr>
 <tr><td><strong>How it is implemented</strong></td><td><strong>Data:</strong> <code>website-batch-results.ts</code> — 28 rows with id, name, url, score, severities, date, optional <code>note</code>. <strong>Page:</strong> <code>web/src/app/batch/page.tsx</code> — server-rendered summary + table. <strong>Pass/Fail:</strong> <code>website-pass-fail.ts</code>. <strong>Guidance:</strong> <code>website-batch-fail-guidance.ts</code> / pass guidance for tooltips. <strong>Unified snapshot:</strong> <code>batch-snapshot-store.ts</code> — prefers <code>data/batch-live-snapshot.json</code> after refresh, else committed TS. <strong>Client-safe types:</strong> <code>batch-snapshot-types.ts</code> (no Node <code>fs</code> in client bundle). <strong>Read API:</strong> <code>GET /api/batch/snapshot</code>.</td></tr>
-<tr><td><strong>How to use it</strong></td><td>Nav → <strong>Batch results</strong>. Review portfolio benchmark. <strong>Run a live scan</strong> rescans all 28 sites on that page. The benchmark in use is 8 December: <strong>10 pass / 18 fail</strong>. One URL belongs on <strong>Checker</strong>.</td></tr>
+<tr><td><strong>How to use it</strong></td><td>Nav → <strong>Batch results</strong>. Review the 8 December benchmark: <strong>10 pass / 18 fail</strong>. <strong>Run a live scan</strong> rescans all 28 sites on that page. One URL belongs on <strong>Checker</strong>.</td></tr>
 </table>
 <hr />
 <h3>MVP-10. Run a live scan (28 sites) — Done</h3>
 <table>
 <tr><th><strong>What it does</strong></th><th>Rescans all 28 batch URLs from the <code>/batch</code> page and updates the scores on that page.</th></tr>
 <tr><td><strong>Why it exists</strong></td><td>Committed snapshot dates go stale. Developers and demo hosts need fresh data on demand without running CLI scripts or waiting 30+ minutes on a sequential blocking refresh.</td></tr>
-<tr><td><strong>How it is implemented</strong></td><td><strong>Localhost:</strong> <code>POST /api/batch/refresh</code> → <strong>202</strong>, then the button polls every 2s. Installed Chrome, four sites at a time, 20s per site. <strong>Live site:</strong> <code>POST /api/batch/refresh/stream</code> splits the 28 sites into four groups, two sites at a time, and stays on the page. The committed 8 December snapshot is what every visitor sees until a newer full scan is saved into the project. Leave <code>BATCH_REFRESH_ENABLED</code> unset on Vercel.</td></tr>
+<tr><td><strong>How it is implemented</strong></td><td><strong>Localhost:</strong> <code>POST /api/batch/refresh</code> → <strong>202</strong>, then the button polls <code>GET /api/batch/refresh</code> every 2s. Installed Chrome, four sites at a time, 20s per site. <strong>Live site:</strong> <code>POST /api/batch/refresh/stream</code> splits the 28 sites into four groups, two sites at a time, and stays on the page. <strong>Save:</strong> <code>saveBatchSnapshot()</code> writes the runtime snapshot. The committed 8 December snapshot is what every visitor sees until a newer full scan is saved into the project. <strong>Enable:</strong> on for localhost. Leave <code>BATCH_REFRESH_ENABLED</code> unset on Vercel.</td></tr>
 <tr><td><strong>How to use it</strong></td><td><code>/batch</code> → <strong>Run a live scan</strong>. Stay on the page until all 28 sites have an outcome.</td></tr>
 </table>
 <hr />
