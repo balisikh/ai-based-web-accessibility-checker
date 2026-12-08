@@ -67,7 +67,7 @@ export const FAIL_SITE_GUIDANCE: Record<number, FailSiteGuidance> = {
     ],
   },
   16: {
-    note: "Rescan 2026-07-30 failed (axe error) — prior snapshot kept; score/bot pages vary.",
+    note: "Rescan 2026-12-08 did not replace this score — prior snapshot kept. Re-scan when the page loads fully.",
     furtherActions: [
       "Re-scan in Lumen when page loads fully (avoid captcha/bot shell).",
       "Fix reported serious/moderate issues (see export JSON).",

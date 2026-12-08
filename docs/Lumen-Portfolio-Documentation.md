@@ -4,7 +4,7 @@ Scan any public page for WCAG accessibility issues, with optional AI fix guidanc
 
 Repository: https://github.com/balisikh/ai-based-web-accessibility-checker  
 Local app: http://localhost:4376  
-Document date: **2026-08-04** (includes scan PDF export + issue detail UX)
+Document date: **2026-12-08** (website batch **10 pass / 18 fail**)
 
 > Assistive findings only — this tool is **not** a legal accessibility certificate or formal conformance audit.
 
@@ -76,17 +76,17 @@ Lumen scans a public URL for WCAG-oriented accessibility issues, returns a clear
 
 ---
 
-## Batch snapshot (2026-08-04)
+## Batch snapshot (2026-12-08)
 
-Static dashboard at `/batch` — loads instantly from committed or live JSON data.
+Static dashboard at `/batch` — loads instantly from the committed 8 December scan.
 
 | Metric | Value |
 |--------|------:|
 | Websites tested | **28** |
-| **Passed** | **8** (4 clean · 4 with issues) |
-| **Failed** | **20** |
-| Total issues | **330** |
-| Last live refresh | **28/28 OK** (~88 seconds, parallel background job) |
+| **Passed** | **10** (5 clean · 5 with issues) |
+| **Failed** | **18** |
+| Total issues | **381** |
+| Last live refresh | **2026-12-08** · **27/28** scanned live · 1 kept its previous score |
 
 ### Pass / Fail rule
 
@@ -99,7 +99,7 @@ Static dashboard at `/batch` — loads instantly from committed or live JSON dat
 
 | Critical | Serious | Moderate | Minor |
 |---------:|--------:|---------:|------:|
-| 46 | 37 | 217 | 30 |
+| 121 | 34 | 199 | 27 |
 
 ---
 
@@ -225,19 +225,19 @@ Each feature below follows the same structure: **what it is**, **why we use it**
 | **Why we use it** | Demonstrates Lumen on real-world pages instantly — no waiting for 28 live scans on every visit. |
 | **Key purpose** | Portfolio proof and regression benchmark across diverse site types (SPAs, media, e-commerce, docs). |
 | **How we implemented it** | `website-batch-results.ts` — committed snapshot. `/batch` page renders summary tiles + sortable table. Fail guidance in `website-batch-fail-guidance.ts`. Unified date via `getBatchSnapshot()` in `batch-snapshot-store.ts`. |
-| **How to use it** | Nav → **Batch results**. Review Pass/Fail, scores, severities. Click **Run a live scan** to test your own URL. |
+| **How to use it** | Nav → **Batch results**. Review Pass/Fail, scores, and severities. **Run a live scan** rescans all 28 sites on that page. One URL belongs on **Checker**. |
 
 ---
 
-### 10. Refresh snapshot (background batch rescan)
+### 10. Run a live scan (28 sites)
 
 | | |
 |---|---|
 | **What it is** | A button on `/batch` that live-rescans all 28 sites and saves a runtime JSON snapshot. |
 | **Why we use it** | Keeps the dashboard up to date without a manual CLI run or waiting for weekly CI. |
-| **Key purpose** | Fast refresh (~under 2 minutes) without blocking the rest of the app. |
-| **How we implemented it** | `POST /api/batch/refresh` → **202 Accepted**, background job in `batch-refresh-job.ts`. Parallel rescans (`BATCH_RESCAN_CONCURRENCY=2`) in `batch-live-rescan.ts`. Per-site 90s timeout. Progress polling via `GET /api/batch/refresh`. UI: `BatchRefreshButton.tsx` shows `Scanning SiteName (N/28)…`. Saves `web/data/batch-live-snapshot.json`. Enabled in dev or with `BATCH_REFRESH_ENABLED=1`. |
-| **How to use it** | `/batch` → **Refresh snapshot**. Watch progress. Page reloads when done. Tune speed via `.env.local` (see `web/README.md`). |
+| **Key purpose** | Update all 28 sites from the batch page while the rest of the app stays usable. |
+| **How we implemented it** | Localhost: `POST /api/batch/refresh` returns **202** and the button polls every 2s. Installed Chrome, four sites at a time. Live site: `POST /api/batch/refresh/stream` splits the 28 sites into four groups, two sites at a time. `BatchRefreshButton.tsx` shows the finished count on the same page. Leave `BATCH_REFRESH_ENABLED` unset on Vercel. |
+| **How to use it** | `/batch` → **Run a live scan**. Stay on the page until all 28 sites have an outcome. One URL belongs on **Checker**. |
 
 ---
 
@@ -363,7 +363,7 @@ Each feature below follows the same structure: **what it is**, **why we use it**
 | Optional AI enrichment | Done |
 | Anonymous use (no login) | Done |
 | Batch dashboard (28 sites) | Done |
-| Refresh snapshot (background) | Done |
+| Run a live scan (28 sites) | Done |
 | Weekly CI batch rescan | Done |
 | Responsive layout + viewport CI | Done |
 | SEO (sitemap, OG, JSON-LD) | Done |
@@ -484,18 +484,18 @@ Each completed MVP item below explains **what it does**, **why it exists**, and 
 | **What it does** | Shows a pre-computed Pass/Fail dashboard for 28 diverse public websites: summary tiles (tested, passed, failed, issue totals), sortable table (score, severities, date), Pass/Fail badges, and contextual notes for tricky sites. |
 | **Why it exists** | Proves Lumen on real-world pages instantly — media SPAs, e-commerce, docs, intentional bad demo (W3C) — without making every visitor wait for 28 live scans. |
 | **How it is implemented** | **Data:** `website-batch-results.ts` — 28 rows with id, name, url, score, severities, date, optional `note`. **Page:** `web/src/app/batch/page.tsx` — server-rendered summary + table. **Pass/Fail:** `website-pass-fail.ts`. **Guidance:** `website-batch-fail-guidance.ts` / pass guidance for tooltips. **Unified snapshot:** `batch-snapshot-store.ts` — prefers `data/batch-live-snapshot.json` after refresh, else committed TS. **Client-safe types:** `batch-snapshot-types.ts` (no Node `fs` in client bundle). **Read API:** `GET /api/batch/snapshot`. |
-| **How to use it** | Nav → **Batch results**. Review portfolio benchmark. Use **Run a live scan** to test your own URL. Snapshot date shown in header and home sidebar. |
+| **How to use it** | Nav → **Batch results**. Review the 8 December benchmark: **10 pass / 18 fail**. **Run a live scan** rescans all 28 sites on that page. One URL belongs on **Checker**. |
 
 ---
 
-### MVP-10. Refresh snapshot (background batch rescan) — Done
+### MVP-10. Run a live scan (28 sites) — Done
 
 | | |
 |---|---|
-| **What it does** | Rescans all 28 batch URLs live from the `/batch` page, saves updated scores to runtime JSON, and reloads the UI — without blocking other pages or holding one HTTP request open for the full run. |
+| **What it does** | Rescans all 28 batch URLs from the `/batch` page and updates the scores on that page. |
 | **Why it exists** | Committed snapshot dates go stale. Developers and demo hosts need fresh data on demand without running CLI scripts or waiting 30+ minutes on a sequential blocking refresh. |
-| **How it is implemented** | **Start:** `POST /api/batch/refresh` → **202 Accepted** immediately. **Job state:** `batch-refresh-job.ts` — in-memory `running` / `done` / `failed` with progress `{ current, total, siteName }`. **Rescan engine:** `batch-live-rescan.ts` — `mapWithConcurrency()` (default 2 workers), `withTimeout()` 90s per site, failed sites keep prior row with note. **Poll:** `GET /api/batch/refresh`. **UI:** `BatchRefreshButton.tsx` polls every 2s, shows `Scanning {site} ({N}/28)…`. **Save:** `saveBatchSnapshot()` → `web/data/batch-live-snapshot.json`. **Enable:** dev by default; production requires `BATCH_REFRESH_ENABLED=1`. **Measured performance:** 28/28 in **~88 seconds** on local low-mem setup. |
-| **How to use it** | `/batch` → **Refresh snapshot**. App stays usable during rescan. Set env vars in `.env.local` for concurrency and rate limits. |
+| **How it is implemented** | **Localhost:** `POST /api/batch/refresh` → **202**, then the button polls `GET /api/batch/refresh` every 2s. Installed Chrome, four sites at a time, 20s per site. **Live site:** `POST /api/batch/refresh/stream` splits the 28 sites into four groups, two sites at a time, and stays on the page. **Save:** `saveBatchSnapshot()` writes the runtime snapshot. The committed 8 December snapshot is what every visitor sees until a newer full scan is saved into the project. **Enable:** on for localhost. Leave `BATCH_REFRESH_ENABLED` unset on Vercel. |
+| **How to use it** | `/batch` → **Run a live scan**. Stay on the page until all 28 sites have an outcome. |
 
 ---
 
@@ -504,7 +504,7 @@ Each completed MVP item below explains **what it does**, **why it exists**, and 
 | | |
 |---|---|
 | **What it does** | GitHub Actions automatically live-rescans all 28 sites, validates the snapshot, and commits updated `website-batch-results.ts` to `main` when scores change. |
-| **Why it exists** | Runtime JSON from Refresh snapshot does not survive Docker redeploys. Git-committed data keeps production `/batch` accurate after every deploy. |
+| **Why it exists** | A live scan's runtime file does not survive a fresh deploy. The committed snapshot keeps production `/batch` on the same record after every deploy. |
 | **How it is implemented** | **Workflow:** `.github/workflows/batch-rescan.yml` — cron `0 4 * * 0` (Sunday 04:00 UTC) + `workflow_dispatch`. **Steps:** checkout → Node 22 → `npm ci` → Playwright Chromium → `npm run batch:sync` (`batch:rescan` → `batch:apply-rescan` → `validate:batch`) → commit/push if diff. **Scripts:** `scripts/batch-rescan.ts`, `apply-batch-rescan.ts`, `validate-batch-snapshot.ts`. **Concurrency group:** `batch-rescan` — no cancel-in-progress. **Timeout:** 120 minutes. |
 | **How to use it** | Automatic weekly. Manual: GitHub → Actions → **Batch rescan** → Run workflow. Local equivalent: `npm run batch:sync` then git commit. |
 
@@ -608,7 +608,7 @@ Lumen uses testing at **two levels** — the **tool** (does Lumen work?) and the
 
 | Type | What we did | Where |
 |------|-------------|-------|
-| **Live multi-site scans** | Playwright + axe on all 28 public URLs | `npm run batch:sync`, **Refresh snapshot**, weekly CI |
+| **Live multi-site scans** | Playwright + axe on all 28 public URLs | `npm run batch:sync`, **Run a live scan**, weekly CI |
 | **Pass/Fail acceptance rule** | Pass = score ≥ 85 and critical = 0; Fail otherwise | `website-pass-fail.ts`, `TEST_RESULTS.md` |
 | **Results logging** | Scores, severities, notes, recommended actions per site | `TEST_RESULTS.md`, `website-batch-results.ts` |
 | **Snapshot validation** | Totals match rows; Pass/Fail consistent with score formula | `npm run validate:batch` |
@@ -625,7 +625,7 @@ Lumen uses testing at **two levels** — the **tool** (does Lumen work?) and the
 5. **Validate** — `validate:batch` checks internal consistency.
 6. **Re-run** — manual refresh, CLI sync, or weekly CI to catch site changes.
 
-**Latest full refresh:** 28/28 OK in ~88 seconds (Aug 2026 background rescan). Example outcome: **8 Pass / 20 Fail** (varies by resync date).
+**Latest full refresh:** **2026-12-08**. **27/28** sites scanned live; Amazon UK kept its previous score. Outcome: **10 pass / 18 fail**, **381** issues.
 
 ### Testing types used (summary)
 
@@ -664,11 +664,7 @@ npm run build:low-mem
 npm run start:low-mem
 ```
 
-Enable batch refresh locally (`.env.local`):
-
-```env
-BATCH_REFRESH_ENABLED=1
-```
+**Run a live scan** is available on localhost without an extra environment variable. On the live site, leave `BATCH_REFRESH_ENABLED` unset.
 
 ---
 

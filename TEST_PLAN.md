@@ -3,7 +3,8 @@
 **Product:** AI-Based Web Accessibility Checker (Lumen)  
 **App URL (local):** http://localhost:4376  
 **Scope:** Manual MVP verification (UI + live scans + API basics)  
-**Date:** July 2026
+**Date:** July 2026 (tool checklist)  
+**Website batch in use:** **2026-12-08** — **10 pass / 18 fail**, **381** issues. **27/28** sites scanned live; 1 kept its previous score. Same record as `/batch` and [`TEST_RESULTS.md`](./TEST_RESULTS.md).
 
 > Automated axe findings are assistive only — not a legal WCAG certificate.
 
@@ -19,8 +20,8 @@ Use this table to track **Lumen tool** tests (UI, security, API) separately from
 | **Environment** | ENV-02 | `GET /api/health` | `ok: true`, `db`, `ai` | Manual | |
 | **Environment** | ENV-03 | Demo mode **off** (`USE_DEMO_SCAN` unset) | Live Playwright/axe scans | Manual | |
 | **Multi-site** | WEB-01 | Scan public https URLs (log in results) | Results + scores in `TEST_RESULTS.md` | **Done (28)** | Target **27** met; **#28** W3Schools added |
-| **Multi-site** | WEB-02 | Per-site Pass/Fail rule | Score ≥ 85 and critical = 0 → Pass | **Done (28)** | **8 Pass / 20 Fail** (resync 2026-07-30) |
-| **Multi-site** | WEB-03 | example.com | Strong/clean score | **Done** | #26 Pass (86) |
+| **Multi-site** | WEB-02 | Per-site Pass/Fail rule | Score ≥ 85 and critical = 0 → Pass | **Done (28)** | **10 pass / 18 fail** (resync 2026-12-08) |
+| **Multi-site** | WEB-03 | example.com | Strong/clean score | **Done** | #26 **Fail (37)** on 2026-12-08 |
 | **Multi-site** | WEB-04 | W3C bad demo | Many issues / low score | **Done** | #27 Fail (0) |
 | **UI** | UI-01 | Homepage load | Brand, URL field, Check, chips | Manual | |
 | **UI** | UI-02 | Example chip | Fills example.com URL | Manual | |
@@ -76,16 +77,16 @@ Confirm that a tester can:
 
 ## 3. Multi-site scan sequence (core test)
 
-**Target:** **10 websites** minimum for MVP (**met**). **Extended target #27 complete**; **28** sites logged in [`TEST_RESULTS.md`](./TEST_RESULTS.md) (**8 Pass / 20 Fail** after resync 2026-07-30), including **#26–#27** (example.com, W3C bad demo) and **#28** W3Schools.
+**Target:** **10 websites** minimum for MVP (**met**). **Extended target #27 complete**; **28** sites logged in [`TEST_RESULTS.md`](./TEST_RESULTS.md) (**10 pass / 18 fail** after resync 2026-12-08), including **#26–#27** (example.com, W3C bad demo) and **#28** W3Schools.
 
 ### Planned sites (test plan vs results log)
 
 | Plan # | Site | URL | Purpose | Results log # | Website result |
 |------:|------|-----|---------|-------------:|----------------|
 | 1 | Google UK | https://www.google.co.uk/ | Large public site | 1 | Pass |
-| 2 | YouTube | https://www.youtube.com/ | Complex JS app | 2 | Fail |
+| 2 | YouTube | https://www.youtube.com/ | Complex JS app | 2 | Pass |
 | 3 | BBC Weather Southall | https://www.bbc.co.uk/weather/2637490 | Local public page | 3 | Fail |
-| 4 | Example | https://example.com/ | Simple clean page | 26 | Pass |
+| 4 | Example | https://example.com/ | Simple clean page | 26 | Fail |
 | 5 | W3C bad demo | https://www.w3.org/WAI/demos/bad/before/home.html | Known-bad page | 27 | Fail |
 | 6+ | Tester choice | Various (see results log) | Extended coverage | 4–25 | Mixed |
 
@@ -214,5 +215,5 @@ When something fails, capture:
 | Role | Name | Date | Result |
 |------|------|------|--------|
 | Tester | Manual MVP run | 2026-07-27 | **Pass** (tool) |
-| Website batch | **28** sites logged | 2026-07-30 | [`TEST_RESULTS.md`](./TEST_RESULTS.md) — **8 Pass / 20 Fail** (live resync) |
-| Notes | Extended batch **#1–#27** complete; **#28** W3Schools (score 0). Website scores showcase automated Pass/Fail only. | | |
+| Website batch | **28** sites logged | 2026-12-08 | [`TEST_RESULTS.md`](./TEST_RESULTS.md) — **10 pass / 18 fail** (27/28 scanned live) |
+| Notes | YouTube **Pass**. example.com **Fail (37)**. Amazon UK kept its previous score. **#28** W3Schools remains score 0. | | |

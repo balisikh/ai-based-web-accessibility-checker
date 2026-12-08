@@ -58,13 +58,13 @@ Deploy: see [DEPLOY.md](./DEPLOY.md) (Docker + GitHub CD workflow).
 
 Home and `/batch` read the same snapshot via `getBatchSnapshot()` — committed [`website-batch-results.ts`](./src/lib/website-batch-results.ts) by default, or runtime JSON after a live refresh.
 
-### Refresh snapshot button (`/batch`)
+### Run a live scan (`/batch`)
 
-There is a **Refresh snapshot** button in the batch page header (next to **Run a live scan**). It calls `POST /api/batch/refresh`, rescans all 28 sites, saves `data/batch-live-snapshot.json`, and reloads the page.
+**Run a live scan** rescans all 28 sites on the batch page. One URL belongs on **Checker**.
 
-Enabled in `next dev`, or production with `BATCH_REFRESH_ENABLED=1`. Otherwise the button explains that sync comes from git / CI.
+On localhost the button calls `POST /api/batch/refresh`. The job runs in the background, the button polls progress, and the page stays open. It uses installed Chrome, four sites at a time. No extra environment variable is required.
 
-Refresh runs as a **background job** (POST returns immediately; the button polls progress). The rest of the app stays usable. Tune speed vs memory with `BATCH_RESCAN_CONCURRENCY` (default 2) and `BATCH_RESCAN_SITE_TIMEOUT_MS` (default 90s per site). Local rate limit defaults to **5 per 10 minutes** when refresh is enabled outside CI (override with `BATCH_REFRESH_RATE_LIMIT_*`).
+On the live site the same button calls `POST /api/batch/refresh/stream` and splits the 28 sites into four groups, two sites at a time. Leave `BATCH_REFRESH_ENABLED` unset. The committed **2026-12-08** snapshot (**10 pass / 18 fail**, **381** issues, **27/28** scanned live) is what every visitor sees until a newer full scan is saved into the project.
 
 Read status without rescanning: `GET /api/batch/snapshot` → `{ date, meta, summary, source }`.
 
@@ -132,7 +132,7 @@ Copy `.env.example` to `.env.local` and adjust:
 | `USE_DEMO_SCAN=1` | Sample findings instead of Playwright/axe |
 | `SCAN_WORKER_URL` | Vercel UI: origin of Docker scan worker (hybrid deploy — see [DEPLOY.md](./DEPLOY.md#vercel-ui--docker-scan-worker-hybrid)) |
 | `SCAN_WORKER_SECRET` | Shared Bearer secret between Vercel and worker |
-| `BATCH_REFRESH_ENABLED=1` | Enable **Refresh snapshot** on `/batch` in production (`POST /api/batch/refresh`) |
+| `BATCH_REFRESH_ENABLED` | Leave unset on Vercel. Set to `0` to hide **Run a live scan**. Set to `1` only for a self-hosted production server that should use the background job. |
 
 ### Examples
 

@@ -173,7 +173,7 @@ npm run smoke:scan      # local/manual live axe scan (not run in CI)
 
 **Scheduled batch rescan** (separate from push CI): [`.github/workflows/batch-rescan.yml`](.github/workflows/batch-rescan.yml) — weekly Sunday 04:00 UTC + manual **workflow_dispatch**; runs `batch:sync` and commits [`website-batch-results.ts`](./web/src/lib/website-batch-results.ts) when scores change.
 
-**Refresh snapshot** on `/batch`: header button (active in dev or with `BATCH_REFRESH_ENABLED=1`). Read-only status: `GET /api/batch/snapshot`. Details: [`web/README.md`](./web/README.md#updating-the-batch-snapshot-latest-live-rescan-date).
+**Run a live scan** on `/batch` rescans all 28 sites on that page. It is on for localhost. On the live site, leave `BATCH_REFRESH_ENABLED` unset. Read-only status: `GET /api/batch/snapshot`. The current record is **2026-12-08**, **10 pass / 18 fail**. Details: [`web/README.md`](./web/README.md#updating-the-batch-snapshot-latest-live-rescan-date).
 
 ---
 
