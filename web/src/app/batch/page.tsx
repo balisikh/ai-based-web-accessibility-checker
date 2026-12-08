@@ -4,10 +4,7 @@ import {
   isBatchRefreshEnabled,
   isVercelBatchStreamEnabled,
 } from "@/lib/batch-refresh-config";
-import {
-  batchResyncDetailFromMeta,
-  getBatchSnapshot,
-} from "@/lib/batch-snapshot-store";
+import { getBatchSnapshot } from "@/lib/batch-snapshot-store";
 import {
   BATCH_NOTES_COLUMN_HINT,
   BATCH_SNAPSHOT_NOTE,
@@ -16,6 +13,7 @@ import {
 import { BatchLiveProvider } from "./BatchLiveContext";
 import { BatchLiveSummary } from "./BatchLiveSummary";
 import { BatchRefreshButton } from "./BatchRefreshButton";
+import { BatchSnapshotLede } from "./BatchSnapshotLede";
 import { BatchReadGuide } from "./BatchReadGuide";
 import { BatchResultsSection } from "./BatchResultsSection";
 import { BatchResyncStrip } from "./BatchResyncStrip";
@@ -36,7 +34,11 @@ export default async function BatchResultsPage() {
   const vercelStream = isVercelBatchStreamEnabled();
 
   return (
-    <BatchLiveProvider initialRows={results}>
+    <BatchLiveProvider
+      initialRows={results}
+      initialDate={date}
+      initialMeta={meta}
+    >
     <main className="scan-shell">
       <JsonLd page="batch" />
       <section className="batch-panel" aria-labelledby="batch-heading">
@@ -44,12 +46,7 @@ export default async function BatchResultsPage() {
           <div>
             <p className="batch-page-eyebrow">Portfolio test set</p>
             <h1 id="batch-heading">Website batch results</h1>
-            <p className="lede batch-lede">
-              {BATCH_SNAPSHOT_NOTE} Last full live resync{" "}
-              <strong>{date}</strong> ({batchResyncDetailFromMeta(meta)}).
-              <strong>Run a live scan</strong> rescans all 28 sites on
-              this page. It does not open the single-URL checker.
-            </p>
+            <BatchSnapshotLede note={BATCH_SNAPSHOT_NOTE} />
           </div>
           <div className="batch-head-actions">
             <BatchRefreshButton

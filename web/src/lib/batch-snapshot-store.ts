@@ -9,6 +9,7 @@ import {
   type WebsiteBatchResult,
 } from "./website-batch-results";
 import type { BatchSnapshot, WebsiteBatchSummary } from "./batch-snapshot-types";
+import publishedSnapshot from "../data/published-batch-snapshot.json";
 
 export type {
   BatchSnapshot,
@@ -74,11 +75,19 @@ async function readLiveSnapshot(): Promise<BatchSnapshot | null> {
   }
 }
 
-/** Prefer runtime JSON snapshot (after UI refresh); fall back to baked-in TS data. */
+function publishedBatchSnapshot(): BatchSnapshot | null {
+  const parsed = publishedSnapshot as BatchSnapshot;
+  if (!parsed?.results?.length || !parsed.date || !parsed.meta || !parsed.summary) {
+    return null;
+  }
+  return parsed;
+}
+
+/** Prefer a fresh scan file, then the published snapshot, then the baked-in list. */
 export async function getBatchSnapshot(): Promise<BatchSnapshot> {
   noStore();
   const live = await readLiveSnapshot();
-  return live ?? staticSnapshot();
+  return live ?? publishedBatchSnapshot() ?? staticSnapshot();
 }
 
 export async function getBatchSnapshotSource(): Promise<"live" | "committed"> {

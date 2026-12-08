@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { BatchSnapshotMeta } from "@/lib/batch-snapshot-types";
 import type { WebsiteBatchResult } from "@/lib/website-batch-results";
 import { useBatchLive } from "./BatchLiveContext";
 
@@ -17,7 +18,7 @@ type BatchRefreshJobResponse = {
     };
     results?: WebsiteBatchResult[];
     date?: string;
-    meta?: { rescannedOk?: number; rescannedFailed?: number };
+    meta?: Partial<BatchSnapshotMeta>;
     error?: string;
   };
 };
@@ -58,11 +59,46 @@ function doneMessage(job: NonNullable<BatchRefreshJobResponse["job"]>): string {
     : "All 28 sites rescanned. Scores on this page are the new results.";
 }
 
-const SESSION_KEY = "lumen-batch-live-rows";
+const STORED_SNAPSHOT_KEY = "lumen-batch-live-snapshot";
 
-function rememberRows(rows: WebsiteBatchResult[]) {
+function snapshotMeta(
+  date: string | undefined,
+  meta: Partial<BatchSnapshotMeta> | undefined,
+): BatchSnapshotMeta | undefined {
+  if (
+    !date ||
+    meta?.rescannedOk === undefined ||
+    meta.rescannedFailed === undefined ||
+    meta.total === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    date,
+    rescannedOk: meta.rescannedOk,
+    rescannedFailed: meta.rescannedFailed,
+    total: meta.total,
+  };
+}
+
+function rememberSnapshot(
+  rows: WebsiteBatchResult[],
+  date?: string,
+  meta?: BatchSnapshotMeta,
+) {
   try {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(rows));
+    const previous = localStorage.getItem(STORED_SNAPSHOT_KEY);
+    const parsed = previous
+      ? (JSON.parse(previous) as { date?: string; meta?: BatchSnapshotMeta })
+      : {};
+    localStorage.setItem(
+      STORED_SNAPSHOT_KEY,
+      JSON.stringify({
+        date: date ?? parsed.date,
+        meta: meta ?? parsed.meta,
+        results: rows,
+      }),
+    );
   } catch {
     // Private mode or a full quota should not stop the scan.
   }
@@ -73,7 +109,7 @@ export function BatchRefreshButton({
   mode = "background",
   label = "Run a live scan",
 }: BatchRefreshButtonProps) {
-  const { setRows, setScanningId } = useBatchLive();
+  const { setSnapshot, setScanningId } = useBatchLive();
   const [state, setState] = useState<RefreshState>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -97,8 +133,9 @@ export function BatchRefreshButton({
     }
 
     if (job.results?.length) {
-      setRows(job.results);
-      rememberRows(job.results);
+      const meta = snapshotMeta(job.date, job.meta);
+      setSnapshot({ rows: job.results, date: job.date, meta });
+      rememberSnapshot(job.results, job.date, meta);
     }
     if (job.progress?.siteId) {
       setScanningId(job.progress.siteId);
@@ -122,7 +159,7 @@ export function BatchRefreshButton({
 
     setMessage(job.error ?? "Batch refresh failed.");
     setState("error");
-  }, [setRows, setScanningId, stopPolling]);
+  }, [setSnapshot, setScanningId, stopPolling]);
 
   const onRefresh = useCallback(async () => {
     if (!enabled) {
@@ -147,8 +184,9 @@ export function BatchRefreshButton({
       const applyStreamJob = (job: NonNullable<BatchRefreshJobResponse["job"]>) => {
         if (job.results?.length) {
           latestRows = job.results;
-          setRows(job.results);
-          rememberRows(job.results);
+          const meta = snapshotMeta(job.date, job.meta);
+          setSnapshot({ rows: job.results, date: job.date, meta });
+          rememberSnapshot(job.results, job.date, meta);
         }
         if (job.progress?.siteId) setScanningId(job.progress.siteId);
         if (job.status === "running") {
@@ -297,7 +335,7 @@ export function BatchRefreshButton({
       setMessage("Network error — could not reach the refresh API.");
       setState("error");
     }
-  }, [enabled, mode, pollJob, setRows, setScanningId, stopPolling]);
+  }, [enabled, mode, pollJob, setSnapshot, setScanningId, stopPolling]);
 
   const busy = state === "loading";
 

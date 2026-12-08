@@ -3,17 +3,26 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
+import type { BatchSnapshotMeta } from "@/lib/batch-snapshot-types";
 import type { WebsiteBatchResult } from "@/lib/website-batch-results";
 import { websiteBatchPass } from "@/lib/website-pass-fail";
 
 type BatchLiveContextValue = {
   rows: WebsiteBatchResult[];
+  date: string;
+  meta: BatchSnapshotMeta;
   setRows: (rows: WebsiteBatchResult[]) => void;
+  setSnapshot: (snapshot: {
+    rows: WebsiteBatchResult[];
+    date?: string;
+    meta?: BatchSnapshotMeta;
+  }) => void;
   scanningId: number | null;
   setScanningId: (id: number | null) => void;
   summary: {
@@ -32,28 +41,61 @@ type BatchLiveContextValue = {
 
 const BatchLiveContext = createContext<BatchLiveContextValue | null>(null);
 
+const STORED_SNAPSHOT_KEY = "lumen-batch-live-snapshot";
+
 export function BatchLiveProvider({
   initialRows,
+  initialDate,
+  initialMeta,
   children,
 }: {
   initialRows: WebsiteBatchResult[];
+  initialDate: string;
+  initialMeta: BatchSnapshotMeta;
   children: ReactNode;
 }) {
   const [rows, setRows] = useState(initialRows);
+  const [date, setDate] = useState(initialDate);
+  const [meta, setMeta] = useState(initialMeta);
   const [scanningId, setScanningId] = useState<number | null>(null);
+
+  const setSnapshot = useCallback(
+    (snapshot: {
+      rows: WebsiteBatchResult[];
+      date?: string;
+      meta?: BatchSnapshotMeta;
+    }) => {
+      setRows(snapshot.rows);
+      if (snapshot.date) setDate(snapshot.date);
+      if (snapshot.meta) setMeta(snapshot.meta);
+    },
+    [],
+  );
 
   useEffect(() => {
     try {
-      const raw = sessionStorage.getItem("lumen-batch-live-rows");
+      const raw = localStorage.getItem(STORED_SNAPSHOT_KEY);
       if (!raw) return;
-      const parsed = JSON.parse(raw) as WebsiteBatchResult[];
-      if (Array.isArray(parsed) && parsed.length === initialRows.length) {
-        setRows(parsed);
+      const parsed = JSON.parse(raw) as {
+        date?: string;
+        meta?: BatchSnapshotMeta;
+        results?: WebsiteBatchResult[];
+      };
+      if (
+        !parsed.date ||
+        !Array.isArray(parsed.results) ||
+        parsed.results.length !== initialRows.length ||
+        parsed.date < initialDate
+      ) {
+        return;
       }
+      setRows(parsed.results);
+      setDate(parsed.date);
+      if (parsed.meta) setMeta(parsed.meta);
     } catch {
       // Ignore a stale or unreadable browser copy.
     }
-  }, [initialRows.length]);
+  }, [initialDate, initialRows.length]);
 
   const summary = useMemo(() => {
     const passedRows = rows.filter((row) =>
@@ -74,8 +116,17 @@ export function BatchLiveProvider({
   }, [rows]);
 
   const value = useMemo(
-    () => ({ rows, setRows, scanningId, setScanningId, summary }),
-    [rows, scanningId, summary],
+    () => ({
+      rows,
+      date,
+      meta,
+      setRows,
+      setSnapshot,
+      scanningId,
+      setScanningId,
+      summary,
+    }),
+    [rows, date, meta, setSnapshot, scanningId, summary],
   );
 
   return (
