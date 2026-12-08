@@ -154,7 +154,20 @@ async function pageHasScanableDom(page: Page): Promise<boolean> {
 async function gotoScanUrl(
   page: Page,
   url: string,
+  fast = false,
 ): Promise<Awaited<ReturnType<Page["goto"]>>> {
+  if (fast) {
+    try {
+      return await page.goto(url, {
+        waitUntil: "domcontentloaded",
+        timeout: 10_000,
+      });
+    } catch (error) {
+      if (await pageHasScanableDom(page)) return null;
+      throw error;
+    }
+  }
+
   const strategies: GotoWaitUntil[] = ["domcontentloaded", "load", "commit"];
   let lastError: unknown;
 
@@ -195,13 +208,16 @@ function isRecoverableAxeDomError(message: string): boolean {
   );
 }
 
-async function waitForMainHtmlDocument(page: Page): Promise<void> {
+async function waitForMainHtmlDocument(
+  page: Page,
+  timeoutMs = 20_000,
+): Promise<void> {
   try {
     await page.waitForFunction(
       () =>
         document.documentElement != null &&
         document.readyState !== "loading",
-      { timeout: 20_000 },
+      { timeout: timeoutMs },
     );
   } catch {
     if (await pageHasScanableDom(page)) {
@@ -213,8 +229,8 @@ async function waitForMainHtmlDocument(page: Page): Promise<void> {
   }
 }
 
-async function runAxeAnalysis(page: Page) {
-  await waitForMainHtmlDocument(page);
+async function runAxeAnalysis(page: Page, fast = false) {
+  await waitForMainHtmlDocument(page, fast ? 3_000 : 20_000);
 
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
   const build = () =>
@@ -231,18 +247,28 @@ async function runAxeAnalysis(page: Page) {
     if (!isRecoverableAxeDomError(message)) {
       throw error;
     }
+    if (fast) throw error;
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     await waitForMainHtmlDocument(page);
     return await build().analyze();
   }
 }
 
+type AnalyzeOptions = {
+  timeoutMs?: number;
+  retry?: boolean;
+  /** Batch mode: skip images, video, and extra load waits. */
+  fast?: boolean;
+};
+
 async function analyzeUrlWithAxeOnce(
   scanId: string,
   url: string,
   onProgress?: ScanProgress,
-  timeoutMs?: number,
+  options?: AnalyzeOptions,
 ): Promise<LiveScanResult> {
+  const timeoutMs = options?.timeoutMs;
+  const fast = options?.fast === true;
   await onProgress?.("fetching");
 
   const parsed = new URL(url);
@@ -258,7 +284,16 @@ async function analyzeUrlWithAxeOnce(
   const context = await browser.newContext({
     ignoreHTTPSErrors: true,
   });
-  context.setDefaultTimeout(ACTION_TIMEOUT_MS);
+  context.setDefaultTimeout(fast ? 8_000 : ACTION_TIMEOUT_MS);
+  if (fast) {
+    await context.route("**/*", (route) => {
+      const type = route.request().resourceType();
+      if (type === "image" || type === "media" || type === "font") {
+        return route.abort();
+      }
+      return route.continue();
+    });
+  }
 
   const page = await context.newPage();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -277,7 +312,7 @@ async function analyzeUrlWithAxeOnce(
   const work = (async (): Promise<LiveScanResult> => {
     await onProgress?.("rendering");
 
-    const response = await gotoScanUrl(page, url);
+    const response = await gotoScanUrl(page, url, fast);
 
     if (!response) {
       if (!(await pageHasScanableDom(page))) {
@@ -296,13 +331,15 @@ async function analyzeUrlWithAxeOnce(
       }
     }
 
-    await page
-      .waitForLoadState("load", { timeout: LOAD_SETTLE_MS })
-      .catch(() => undefined);
+    if (!fast) {
+      await page
+        .waitForLoadState("load", { timeout: LOAD_SETTLE_MS })
+        .catch(() => undefined);
+    }
 
     await onProgress?.("rule_analysis");
 
-    const axeResults = await runAxeAnalysis(page);
+    const axeResults = await runAxeAnalysis(page, fast);
 
     const issues = mapAxeViolationsToIssues(scanId, axeResults.violations);
     const pageTitle = await page.title().catch(() => undefined);
@@ -376,15 +413,10 @@ export async function analyzeUrlWithAxe(
   scanId: string,
   url: string,
   onProgress?: ScanProgress,
-  options?: { timeoutMs?: number; retry?: boolean },
+  options?: AnalyzeOptions,
 ): Promise<LiveScanResult> {
   try {
-    return await analyzeUrlWithAxeOnce(
-      scanId,
-      url,
-      onProgress,
-      options?.timeoutMs,
-    );
+    return await analyzeUrlWithAxeOnce(scanId, url, onProgress, options);
   } catch (firstError) {
     const firstMessage =
       firstError instanceof Error ? firstError.message : String(firstError);
@@ -406,12 +438,7 @@ export async function analyzeUrlWithAxe(
     }
 
     try {
-      return await analyzeUrlWithAxeOnce(
-        scanId,
-        url,
-        onProgress,
-        options?.timeoutMs,
-      );
+      return await analyzeUrlWithAxeOnce(scanId, url, onProgress, options);
     } catch (secondError) {
       rethrowScanError(secondError);
     }

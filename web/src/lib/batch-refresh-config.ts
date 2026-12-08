@@ -33,15 +33,15 @@ export function getBatchRefreshRateLimit(): RateLimitOptions {
   };
 }
 
-/** Parallel live rescans during batch refresh. Two at a time still fits the 300s host limit. */
+/** Parallel live rescans. Four pages at once, with images and video skipped. */
 export function getBatchRescanConcurrency(): number {
-  const fallback = 2;
+  const fallback = 4;
   return Math.min(6, Math.max(1, envInt("BATCH_RESCAN_CONCURRENCY", fallback)));
 }
 
-/** Fail a single batch site after this many ms (avoid one URL blocking the whole run). */
+/** Fail a single batch site after this many ms so one slow URL cannot stall the run. */
 export function getBatchRescanSiteTimeoutMs(): number {
-  const fallback = process.env.VERCEL === "1" ? 20_000 : 90_000;
+  const fallback = process.env.VERCEL === "1" ? 12_000 : 20_000;
   return envInt("BATCH_RESCAN_SITE_TIMEOUT_MS", fallback);
 }
 

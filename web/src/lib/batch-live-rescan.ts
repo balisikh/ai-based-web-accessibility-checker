@@ -28,7 +28,8 @@ async function rescanSite(
       undefined,
       {
         timeoutMs: getBatchRescanSiteTimeoutMs(),
-        retry: process.env.VERCEL !== "1",
+        retry: false,
+        fast: true,
       },
     );
     const counts = countBySeverity(issues);
