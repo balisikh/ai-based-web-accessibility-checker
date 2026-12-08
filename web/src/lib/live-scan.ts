@@ -324,7 +324,24 @@ async function analyzeUrlWithAxeOnce(
     }
   } finally {
     if (timer) clearTimeout(timer);
-    await context.close().catch(() => undefined);
+    let closed = false;
+    const closing = context
+      .close()
+      .then(() => {
+        closed = true;
+      })
+      .catch(() => {
+        closed = true;
+      });
+    await Promise.race([
+      closing,
+      new Promise((resolve) => setTimeout(resolve, 2_000)),
+    ]);
+    if (!closed) {
+      // A stuck page must not keep the rest of the batch waiting on browser shutdown.
+      resetBrowserInstance();
+      void browser.close().catch(() => undefined);
+    }
   }
 }
 

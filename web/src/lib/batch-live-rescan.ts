@@ -26,7 +26,10 @@ async function rescanSite(
       `batch_refresh_${site.id}`,
       site.url,
       undefined,
-      { timeoutMs: getBatchRescanSiteTimeoutMs(), retry: false },
+      {
+        timeoutMs: getBatchRescanSiteTimeoutMs(),
+        retry: process.env.VERCEL !== "1",
+      },
     );
     const counts = countBySeverity(issues);
     const score = scoreFromIssues(issues);
