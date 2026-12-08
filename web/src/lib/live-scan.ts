@@ -262,12 +262,14 @@ async function analyzeUrlWithAxeOnce(
 
   const page = await context.newPage();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
   const timeoutPromise =
     timeoutMs && timeoutMs > 0
       ? new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
+            timedOut = true;
             reject(new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s`));
-            void context.close().catch(() => undefined);
+            void page.close().catch(() => undefined);
           }, timeoutMs);
         })
       : null;
@@ -311,8 +313,15 @@ async function analyzeUrlWithAxeOnce(
   void work.catch(() => undefined);
 
   try {
-    if (timeoutPromise) return await Promise.race([work, timeoutPromise]);
-    return await work;
+    if (!timeoutPromise) return await work;
+    try {
+      return await Promise.race([work, timeoutPromise]);
+    } catch (error) {
+      if (timedOut) {
+        throw new Error(`Timed out after ${Math.round((timeoutMs ?? 0) / 1000)}s`);
+      }
+      throw error;
+    }
   } finally {
     if (timer) clearTimeout(timer);
     await context.close().catch(() => undefined);
@@ -350,7 +359,7 @@ export async function analyzeUrlWithAxe(
   scanId: string,
   url: string,
   onProgress?: ScanProgress,
-  options?: { timeoutMs?: number },
+  options?: { timeoutMs?: number; retry?: boolean },
 ): Promise<LiveScanResult> {
   try {
     return await analyzeUrlWithAxeOnce(
@@ -362,8 +371,9 @@ export async function analyzeUrlWithAxe(
   } catch (firstError) {
     const firstMessage =
       firstError instanceof Error ? firstError.message : String(firstError);
-    if (/Timed out after \d+s/i.test(firstMessage)) {
-      throw firstError;
+    if (options?.retry === false || /Timed out after \d+s/i.test(firstMessage)) {
+      if (/Timed out after \d+s/i.test(firstMessage)) throw firstError;
+      rethrowScanError(firstError);
     }
     if (!isNetworkReachabilityError(firstMessage)) {
       rethrowScanError(firstError);
