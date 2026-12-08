@@ -4,12 +4,17 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { BatchSnapshotMeta } from "@/lib/batch-snapshot-types";
+import {
+  rescanAccountsForEverySite,
+  storedSnapshotReplacesServer,
+  type BatchSnapshotMeta,
+} from "@/lib/batch-snapshot-types";
 import type { WebsiteBatchResult } from "@/lib/website-batch-results";
 import { websiteBatchPass } from "@/lib/website-pass-fail";
 
@@ -94,10 +99,28 @@ export function BatchLiveProvider({
   const stored = useMemo(() => parseStored(storedRaw), [storedRaw]);
   const saved =
     stored &&
-    stored.results.length === initialRows.length &&
-    stored.date >= initialDate
+    storedSnapshotReplacesServer({
+      storedDate: stored.date,
+      storedMeta: stored.meta,
+      storedCount: stored.results.length,
+      serverDate: initialDate,
+      serverMeta: initialMeta,
+      serverCount: initialRows.length,
+    })
       ? stored
       : null;
+
+  useEffect(() => {
+    if (!stored || saved) return;
+    try {
+      if (localStorage.getItem(STORED_SNAPSHOT_KEY) === storedRaw) {
+        localStorage.removeItem(STORED_SNAPSHOT_KEY);
+        notifyStored();
+      }
+    } catch {
+      // Private mode can block storage. The page still shows the shared snapshot.
+    }
+  }, [saved, stored, storedRaw]);
 
   const [liveRows, setLiveRows] = useState<WebsiteBatchResult[] | null>(null);
   const [liveDate, setLiveDate] = useState<string | null>(null);
@@ -121,13 +144,27 @@ export function BatchLiveProvider({
       setLiveRows(snapshot.rows);
       if (snapshot.date) setLiveDate(snapshot.date);
       if (snapshot.meta) setLiveMeta(snapshot.meta);
+      if (
+        !snapshot.date ||
+        !rescanAccountsForEverySite(snapshot.meta, snapshot.rows.length)
+      ) {
+        return;
+      }
       try {
         const previous = parseStored(readStoredRaw());
+        if (
+          previous &&
+          rescanAccountsForEverySite(previous.meta, previous.results.length) &&
+          previous.date >= snapshot.date &&
+          previous.meta.rescannedOk > snapshot.meta.rescannedOk
+        ) {
+          return;
+        }
         localStorage.setItem(
           STORED_SNAPSHOT_KEY,
           JSON.stringify({
-            date: snapshot.date ?? previous?.date,
-            meta: snapshot.meta ?? previous?.meta,
+            date: snapshot.date,
+            meta: snapshot.meta,
             results: snapshot.rows,
           }),
         );

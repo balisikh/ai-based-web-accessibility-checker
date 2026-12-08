@@ -75,7 +75,6 @@ function doneMessage(job: NonNullable<BatchRefreshJobResponse["job"]>): string {
     : "All 28 sites rescanned. Scores on this page are the new results.";
 }
 
-const STORED_SNAPSHOT_KEY = "lumen-batch-live-snapshot";
 const PARALLEL_GROUPS = 4;
 
 type SiteOutcome = { id: number; ok: boolean; retry?: boolean };
@@ -150,29 +149,6 @@ function snapshotMeta(
   };
 }
 
-function rememberSnapshot(
-  rows: WebsiteBatchResult[],
-  date?: string,
-  meta?: BatchSnapshotMeta,
-) {
-  try {
-    const previous = localStorage.getItem(STORED_SNAPSHOT_KEY);
-    const parsed = previous
-      ? (JSON.parse(previous) as { date?: string; meta?: BatchSnapshotMeta })
-      : {};
-    localStorage.setItem(
-      STORED_SNAPSHOT_KEY,
-      JSON.stringify({
-        date: date ?? parsed.date,
-        meta: meta ?? parsed.meta,
-        results: rows,
-      }),
-    );
-  } catch {
-    // Private mode or a full quota should not stop the scan.
-  }
-}
-
 export function BatchRefreshButton({
   enabled = true,
   mode = "background",
@@ -204,7 +180,6 @@ export function BatchRefreshButton({
     if (job.results?.length) {
       const meta = snapshotMeta(job.date, job.meta);
       setSnapshot({ rows: job.results, date: job.date, meta });
-      rememberSnapshot(job.results, job.date, meta);
     }
     if (job.progress?.siteId) {
       setScanningId(job.progress.siteId);
@@ -392,7 +367,6 @@ export function BatchRefreshButton({
         });
         const nextRows = merged.map((row) => ({ ...row }));
         setSnapshot({ rows: nextRows, date, meta });
-        rememberSnapshot(nextRows, date, meta);
         setMessage(
           doneMessage({
             status: "done",
