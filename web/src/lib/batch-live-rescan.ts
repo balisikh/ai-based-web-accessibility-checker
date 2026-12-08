@@ -1,10 +1,18 @@
-import { analyzeUrlWithAxe, prepareScanBrowser } from "./live-scan";
+import type { Browser } from "playwright";
+import {
+  analyzeUrlWithAxe,
+  prepareScanBrowser,
+  replaceReservedScanBrowser,
+} from "./live-scan";
 import { countBySeverity, scoreFromIssues } from "./store";
 import {
   getBatchRescanConcurrency,
   getBatchRescanSiteTimeoutMs,
 } from "./batch-refresh-config";
-import { setBatchRefreshProgress } from "./batch-refresh-job";
+import {
+  setBatchRefreshProgress,
+  type BatchRefreshProgress,
+} from "./batch-refresh-job";
 import {
   computeBatchSummary,
   getBatchSnapshot,
@@ -21,6 +29,7 @@ async function rescanSite(
   site: WebsiteBatchResult,
   snapshotDate: string,
   timeoutMs: number,
+  browser?: Browser,
 ): Promise<RescanOutcome> {
   try {
     const { issues } = await analyzeUrlWithAxe(
@@ -31,6 +40,7 @@ async function rescanSite(
         timeoutMs,
         retry: false,
         fast: true,
+        browser,
       },
     );
     const counts = countBySeverity(issues);
@@ -95,13 +105,22 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+export type BatchSiteOutcome = { id: number; ok: boolean };
+
 /** Live Playwright + axe rescan for all batch sites; failed rows keep prior counts. */
 export async function runBatchLiveRescan(options?: {
   baseRows?: WebsiteBatchResult[];
   onlyIds?: number[];
   /** Stop starting new sites after this timestamp so the request can report done. */
   deadline?: number;
-}): Promise<BatchSnapshot> {
+  /**
+   * One parallel group. Sites outside onlyIds stay untouched and are not
+   * reported as finished, so the other groups can scan them.
+   */
+  chunk?: boolean;
+  browserRef?: { current: Browser | null };
+  onProgress?: (progress: BatchRefreshProgress, rows: WebsiteBatchResult[]) => void;
+}): Promise<BatchSnapshot & { siteOutcomes?: BatchSiteOutcome[] }> {
   const generatedAt = new Date().toISOString();
   const snapshotDate = generatedAt.slice(0, 10);
   const prior = await getBatchSnapshot();
@@ -116,9 +135,21 @@ export async function runBatchLiveRescan(options?: {
   const liveRows = baseRows.map((row) => ({ ...row }));
   const finishedIds: number[] = [];
 
+  const publish = (
+    progress: BatchRefreshProgress,
+    rows: WebsiteBatchResult[],
+  ) => {
+    if (options?.onProgress) {
+      options.onProgress(progress, rows);
+      return;
+    }
+    setBatchRefreshProgress(progress, rows);
+  };
+
   const report = (site: { id: number; name: string }, done: boolean) => {
+    if (options?.chunk && onlyIds && !onlyIds.has(site.id)) return;
     if (done && !finishedIds.includes(site.id)) finishedIds.push(site.id);
-    setBatchRefreshProgress(
+    publish(
       {
         current: finishedIds.length,
         total,
@@ -130,7 +161,7 @@ export async function runBatchLiveRescan(options?: {
     );
   };
 
-  if (process.env.VERCEL === "1") {
+  if (process.env.VERCEL === "1" && !options?.browserRef) {
     setBatchRefreshProgress(
       { current: 0, total, siteName: "scan browser" },
       liveRows.map((row) => ({ ...row })),
@@ -180,6 +211,11 @@ export async function runBatchLiveRescan(options?: {
         report(site, true);
         return skipped;
       }
+      if (options?.browserRef?.current && !options.browserRef.current.isConnected()) {
+        options.browserRef.current = await replaceReservedScanBrowser(
+          options.browserRef.current,
+        );
+      }
       report(site, false);
       if (Date.now() > stopAt) {
         const note = site.note
@@ -195,10 +231,28 @@ export async function runBatchLiveRescan(options?: {
         return outcome;
       }
       const remaining = stopAt - Date.now();
+      const scanBrowser = options?.browserRef?.current ?? undefined;
+      if (options?.chunk && !scanBrowser) {
+        const outcome: RescanOutcome = {
+          ok: false,
+          error: "scan browser closed",
+          row: {
+            ...site,
+            date: snapshotDate,
+            note: site.note
+              ? `${site.note}; rescan ${snapshotDate} failed — kept prior snapshot`
+              : `Rescan ${snapshotDate} failed (scan browser closed) — kept prior snapshot`,
+          },
+        };
+        liveRows[index] = outcome.row;
+        report(site, true);
+        return outcome;
+      }
       const outcome = await rescanSite(
         site,
         snapshotDate,
         Math.max(3_000, Math.min(getBatchRescanSiteTimeoutMs(), remaining)),
+        scanBrowser,
       );
       liveRows[index] = outcome.row;
       report(site, true);
@@ -207,14 +261,18 @@ export async function runBatchLiveRescan(options?: {
   );
 
   const results = outcomes.map((o) => o.row);
-  const rescannedOk = outcomes.filter((o) => o.ok).length;
-  const rescannedFailed = outcomes.length - rescannedOk;
+  const counted =
+    options?.chunk && onlyIds
+      ? outcomes.filter((_, index) => onlyIds.has(baseRows[index].id))
+      : outcomes;
+  const rescannedOk = counted.filter((o) => o.ok).length;
+  const rescannedFailed = counted.length - rescannedOk;
 
   const meta: BatchSnapshotMeta = {
     date: snapshotDate,
     rescannedOk,
     rescannedFailed,
-    total: baseRows.length,
+    total: options?.chunk ? counted.length : baseRows.length,
   };
 
   return {
@@ -223,5 +281,8 @@ export async function runBatchLiveRescan(options?: {
     meta,
     results,
     summary: computeBatchSummary(results),
+    siteOutcomes: options?.chunk
+      ? counted.map((outcome) => ({ id: outcome.row.id, ok: outcome.ok }))
+      : undefined,
   };
 }

@@ -10,25 +10,34 @@ import {
   computeBatchSummary,
   saveBatchSnapshot,
 } from "@/lib/batch-snapshot-store";
+import {
+  closeReservedScanBrowser,
+  launchReservedScanBrowser,
+  releaseScanBrowserSlot,
+  reserveScanBrowserSlot,
+} from "@/lib/live-scan";
 import type { WebsiteBatchResult } from "@/lib/website-batch-results";
+import type { Browser } from "playwright";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 /**
- * One-request rescan for Vercel. Progress stays on this connection because
- * serverless instances do not share the in-memory background job.
+ * Vercel rescan. A parallel group scans its own sites on its own browser and
+ * streams progress on this connection. Instances do not share the in-memory job.
  */
 export async function POST(request: Request) {
   let onlyIds: number[] | undefined;
   let baseRows: WebsiteBatchResult[] | undefined;
+  let parallel = false;
   const raw = await request.text();
   if (raw.trim()) {
     try {
       const body = JSON.parse(raw) as {
         onlyIds?: unknown;
         results?: unknown;
+        parallel?: unknown;
       };
       if (Array.isArray(body.onlyIds)) {
         onlyIds = body.onlyIds.filter(
@@ -38,12 +47,31 @@ export async function POST(request: Request) {
       if (Array.isArray(body.results)) {
         baseRows = body.results as WebsiteBatchResult[];
       }
+      parallel = body.parallel === true;
     } catch {
       return new Response(JSON.stringify({ error: "Invalid rescan payload." }), {
         status: 400,
         headers: { "Content-Type": "application/json" },
       });
     }
+  }
+
+  if (parallel) {
+    if (!onlyIds?.length) {
+      return new Response(JSON.stringify({ error: "A parallel rescan needs site ids." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (!isVercelBatchStreamEnabled()) {
+      return new Response(
+        JSON.stringify({
+          error: "Streaming batch rescan is only used on the Vercel host.",
+        }),
+        { status: 404, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return parallelChunkResponse(onlyIds, baseRows);
   }
 
   if (!isVercelBatchStreamEnabled()) {
@@ -164,4 +192,99 @@ export async function POST(request: Request) {
       "Cache-Control": "no-cache, no-transform",
     },
   });
+}
+
+const streamHeaders = {
+  "Content-Type": "application/x-ndjson; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+};
+
+/** One group of sites. A busy instance returns 409 so the page can use another. */
+function parallelChunkResponse(
+  onlyIds: number[],
+  baseRows: WebsiteBatchResult[] | undefined,
+): Response {
+  if (!reserveScanBrowserSlot()) {
+    return new Response(
+      JSON.stringify({
+        busy: true,
+        error: "This server is already scanning. The page will try another server.",
+      }),
+      { status: 409, headers: { "Content-Type": "application/json" } },
+    );
+  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (payload: unknown) => {
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
+        } catch {
+          // The page closed the connection.
+        }
+      };
+      const browserRef: { current: Browser | null } = { current: null };
+      send({
+        job: {
+          status: "running",
+          progress: {
+            current: 0,
+            total: baseRows?.length ?? 28,
+            siteName: "scan browser",
+            finishedIds: [],
+          },
+        },
+      });
+
+      try {
+        browserRef.current = await launchReservedScanBrowser(25_000);
+        const snapshot = await runBatchLiveRescan({
+          baseRows,
+          onlyIds,
+          chunk: true,
+          deadline: Date.now() + 160_000,
+          browserRef,
+          onProgress: (progress, results) => {
+            send({ job: { status: "running", progress, results } });
+          },
+        });
+        send({
+          job: {
+            status: "done",
+            date: snapshot.date,
+            meta: snapshot.meta,
+            summary: snapshot.summary,
+            results: snapshot.results,
+            progress: {
+              current: snapshot.siteOutcomes?.length ?? 0,
+              total: snapshot.results.length,
+              finishedIds: snapshot.siteOutcomes?.map((outcome) => outcome.id) ?? [],
+            },
+            siteOutcomes: snapshot.siteOutcomes ?? [],
+          },
+        });
+      } catch (error) {
+        send({
+          job: {
+            status: "failed",
+            error: error instanceof Error ? error.message : "Batch rescan failed.",
+          },
+        });
+      } finally {
+        if (browserRef.current) {
+          await closeReservedScanBrowser(browserRef.current);
+        } else {
+          releaseScanBrowserSlot();
+        }
+        try {
+          controller.close();
+        } catch {
+          // Already closed.
+        }
+      }
+    },
+  });
+
+  return new Response(stream, { headers: streamHeaders });
 }

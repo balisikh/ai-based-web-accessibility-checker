@@ -278,6 +278,8 @@ type AnalyzeOptions = {
   retry?: boolean;
   /** Batch mode: skip images, video, and extra load waits. */
   fast?: boolean;
+  /** Parallel batch group. Keeps this scan off the shared browser. */
+  browser?: Browser;
 };
 
 async function analyzeUrlWithAxeOnce(
@@ -295,7 +297,7 @@ async function analyzeUrlWithAxeOnce(
 
   let browser: Browser;
   try {
-    browser = await getBrowser();
+    browser = options?.browser ?? (await getBrowser());
   } catch (error) {
     throw new Error(friendlyLaunchError(error));
   }
@@ -395,8 +397,8 @@ async function analyzeUrlWithAxeOnce(
     ]);
     if (!closed) {
       // A stuck page must not keep the rest of the batch waiting on browser shutdown.
-      resetBrowserInstance();
       void browser.close().catch(() => undefined);
+      if (!options?.browser) resetBrowserInstance();
     }
   }
 }
@@ -427,6 +429,46 @@ function rethrowScanError(error: unknown): never {
 /** Unpack and launch the scan browser once, so a stuck startup cannot hold the batch at 0. */
 export async function prepareScanBrowser(timeoutMs = 25_000): Promise<void> {
   await withTimeout(getBrowser(), timeoutMs, "Browser startup");
+}
+
+/**
+ * One Vercel instance can run two scan browsers. A third group waits and retries
+ * so the pages stay at two per browser. Four pages in one browser stalled the count.
+ */
+const MAX_VERCEL_SCAN_BROWSERS = 2;
+let reservedScanBrowsers = 0;
+
+export function reserveScanBrowserSlot(): boolean {
+  const max = process.env.VERCEL === "1" ? MAX_VERCEL_SCAN_BROWSERS : 4;
+  if (reservedScanBrowsers >= max) return false;
+  reservedScanBrowsers += 1;
+  return true;
+}
+
+export function releaseScanBrowserSlot(): void {
+  reservedScanBrowsers = Math.max(0, reservedScanBrowsers - 1);
+}
+
+/** Launch the browser reserved for one parallel group. The caller already holds the slot. */
+export function launchReservedScanBrowser(timeoutMs = 25_000): Promise<Browser> {
+  return withTimeout(launchBrowser(), timeoutMs, "Browser startup");
+}
+
+export async function closeReservedScanBrowser(browser: Browser): Promise<void> {
+  try {
+    await Promise.race([
+      browser.close().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 2_000)),
+    ]);
+  } finally {
+    releaseScanBrowserSlot();
+  }
+}
+
+/** The slot stays held. Used after a stuck page closed this group's browser. */
+export function replaceReservedScanBrowser(previous: Browser): Promise<Browser> {
+  void previous.close().catch(() => undefined);
+  return withTimeout(launchBrowser(), 25_000, "Browser startup");
 }
 
 /**

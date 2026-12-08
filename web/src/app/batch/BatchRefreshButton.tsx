@@ -61,6 +61,36 @@ function doneMessage(job: NonNullable<BatchRefreshJobResponse["job"]>): string {
 }
 
 const STORED_SNAPSHOT_KEY = "lumen-batch-live-snapshot";
+const PARALLEL_GROUPS = 4;
+
+type SiteOutcome = { id: number; ok: boolean };
+
+type StreamJob = NonNullable<BatchRefreshJobResponse["job"]> & {
+  siteOutcomes?: SiteOutcome[];
+};
+
+function groupIds(ids: number[]): number[][] {
+  const size = Math.max(1, Math.ceil(ids.length / PARALLEL_GROUPS));
+  const groups: number[][] = [];
+  for (let index = 0; index < ids.length; index += size) {
+    groups.push(ids.slice(index, index + size));
+  }
+  return groups;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parallelMessage(finished: number, total: number, siteName?: string): string {
+  if (siteName) {
+    return `Scanning ${siteName} (${finished} of ${total} finished)… Staying on this page — all 28 sites update here.`;
+  }
+  if (finished === 0) {
+    return `Opening the scan browser (0 of ${total} finished)… Staying on this page — all 28 sites update here.`;
+  }
+  return `Rescanning ${finished} of ${total}… Staying on this page — all 28 sites update here.`;
+}
 
 function snapshotMeta(
   date: string | undefined,
@@ -110,7 +140,7 @@ export function BatchRefreshButton({
   mode = "background",
   label = "Run a live scan",
 }: BatchRefreshButtonProps) {
-  const { setSnapshot, setScanningId } = useBatchLive();
+  const { rows, setSnapshot, setScanningId } = useBatchLive();
   const [state, setState] = useState<RefreshState>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -180,48 +210,59 @@ export function BatchRefreshButton({
     );
 
     if (mode === "stream") {
-      let finished = false;
-      let latestRows: WebsiteBatchResult[] | undefined;
-      const seenFinished = new Set<number>();
-      const applyStreamJob = (job: NonNullable<BatchRefreshJobResponse["job"]>) => {
-        for (const id of job.progress?.finishedIds ?? []) seenFinished.add(id);
-        if (job.results?.length) {
-          latestRows = job.results;
-          const meta = snapshotMeta(job.date, job.meta);
-          setSnapshot({ rows: job.results, date: job.date, meta });
-          rememberSnapshot(job.results, job.date, meta);
-        }
-        if (job.progress?.siteId) setScanningId(job.progress.siteId);
-        if (job.status === "running") {
-          setMessage(
-            `${formatProgress(job.progress)} Staying on this page — all 28 sites update here.`,
-          );
-          return;
-        }
-        setScanningId(null);
-        if (job.status === "failed") {
-          finished = true;
-          setMessage(job.error ?? "Batch refresh failed.");
-          setState("error");
-          return;
-        }
-        const totalSites = job.results?.length ?? job.progress?.total ?? 28;
-        if (seenFinished.size >= totalSites) {
-          finished = true;
-          setMessage(doneMessage(job));
-          setState("done");
-        }
+      const initialRows = rows.map((row) => ({ ...row }));
+      const merged = initialRows.map((row) => ({ ...row }));
+      const seen = new Set<number>();
+      const outcomes = new Map<number, boolean>();
+      let activeName: string | undefined;
+      const total = merged.length || 28;
+
+      const showProgress = () => {
+        setMessage(parallelMessage(seen.size, total, activeName));
       };
 
-      const readJobStream = async (res: Response) => {
+      const applyChunk = (group: number[], job: StreamJob) => {
+        const owned = new Set(group);
+        if (job.progress?.siteName && job.progress.siteName !== "scan browser") {
+          activeName = job.progress.siteName;
+        }
+        if (job.progress?.siteId && owned.has(job.progress.siteId)) {
+          setScanningId(job.progress.siteId);
+        }
+        for (const id of job.progress?.finishedIds ?? []) {
+          if (owned.has(id)) seen.add(id);
+        }
+        let changed = false;
+        if (job.results?.length) {
+          for (const row of job.results) {
+            if (!owned.has(row.id) || !seen.has(row.id)) continue;
+            const index = merged.findIndex((item) => item.id === row.id);
+            if (index >= 0) {
+              merged[index] = row;
+              changed = true;
+            }
+          }
+        }
+        for (const outcome of job.siteOutcomes ?? []) {
+          if (!owned.has(outcome.id)) continue;
+          outcomes.set(outcome.id, outcome.ok);
+          seen.add(outcome.id);
+        }
+        if (changed) {
+          setSnapshot({ rows: merged.map((row) => ({ ...row })) });
+        }
+        showProgress();
+      };
+
+      const readChunkStream = async (res: Response, group: number[]) => {
         if (!res.body) return;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
         const consume = (line: string) => {
           if (!line.trim()) return;
-          const parsed = JSON.parse(line) as BatchRefreshJobResponse;
-          if (parsed.job) applyStreamJob(parsed.job);
+          const parsed = JSON.parse(line) as { job?: StreamJob };
+          if (parsed.job) applyChunk(group, parsed.job);
         };
         while (true) {
           const chunk = await reader.read();
@@ -234,77 +275,72 @@ export function BatchRefreshButton({
         if (buffer.trim()) consume(buffer);
       };
 
+      const runGroup = async (group: number[]) => {
+        let pending = group;
+        for (let wave = 0; wave < 2 && pending.length > 0; wave += 1) {
+          const requested = [...pending];
+          let started = false;
+          for (let busy = 0; busy < 24 && !started; busy += 1) {
+            try {
+              const res = await fetch("/api/batch/refresh/stream", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  parallel: true,
+                  onlyIds: requested,
+                  results: initialRows,
+                }),
+              });
+              if (res.status === 409) {
+                const body = (await res.json().catch(() => ({}))) as { busy?: boolean };
+                if (body.busy) {
+                  await sleep(5_000);
+                  continue;
+                }
+                break;
+              }
+              if (!res.ok || !res.body) break;
+              started = true;
+              await readChunkStream(res, requested);
+            } catch {
+              break;
+            }
+          }
+          pending = requested.filter((id) => !seen.has(id));
+        }
+      };
+
       try {
-        let busyWaits = 0;
-        for (let attempt = 0; attempt < 4 && !finished; attempt += 1) {
-          const onlyIds = latestRows
-            ?.map((row) => row.id)
-            .filter((id) => !seenFinished.has(id));
-          if (attempt > 0 && (!onlyIds || onlyIds.length === 0)) {
-            finished = true;
-            setScanningId(null);
-            setMessage(
-              "Rescan finished. Scores on this page are the latest results.",
-            );
-            setState("done");
-            break;
-          }
-          if (attempt > 0 && onlyIds) {
-            setMessage(
-              `Continuing the remaining ${onlyIds.length} sites on this page…`,
-            );
-          }
-          const res = await fetch("/api/batch/refresh/stream", {
-            method: "POST",
-            headers:
-              attempt > 0
-                ? { "Content-Type": "application/json" }
-                : undefined,
-            body:
-              attempt > 0 && latestRows && onlyIds
-                ? JSON.stringify({ results: latestRows, onlyIds })
-                : undefined,
-          });
-          if (res.status === 409) {
-            const body = (await res.json().catch(() => ({}))) as BatchRefreshJobResponse;
-            if (body.job) applyStreamJob(body.job);
-            if (finished) return;
-            if (body.job?.status === "running" && busyWaits < 6) {
-              busyWaits += 1;
-              attempt -= 1;
-              setMessage(
-                "A scan is still finishing on the server. This page will continue it.",
-              );
-              await new Promise((resolve) => setTimeout(resolve, 5_000));
-              continue;
-            }
-            setMessage(
-              "A scan is still finishing. Wait a minute, then press Run a live scan again.",
-            );
-            setState("error");
-            setScanningId(null);
-            return;
-          }
-          if (!res.ok || !res.body) {
-            const body = (await res.json().catch(() => ({}))) as { error?: string };
-            if (attempt === 0 || !latestRows) {
-              setMessage(body.error ?? "Could not start the live rescan.");
-              setState("error");
-              return;
-            }
-            continue;
-          }
-          await readJobStream(res);
+        const ids = initialRows.map((row) => row.id);
+        await Promise.all(groupIds(ids).map((group) => runGroup(group)));
+        setScanningId(null);
+        if (seen.size === 0) {
+          setMessage("The live rescan could not start. Press Run a live scan again.");
+          setState("error");
+          return;
         }
-        if (!finished) {
-          setScanningId(null);
-          setMessage(
-            seenFinished.size > 0
-              ? `Rescan finished. ${seenFinished.size} of 28 sites were checked. Scores on this page are the latest results.`
-              : "Rescan finished. Scores on this page are the latest results.",
-          );
-          setState("done");
-        }
+        const date = new Date().toISOString().slice(0, 10);
+        const rescannedFailed = merged.filter(
+          (row) => outcomes.get(row.id) === false || !seen.has(row.id),
+        ).length;
+        const rescannedOk = merged.length - rescannedFailed;
+        const meta = snapshotMeta(date, {
+          date,
+          rescannedOk,
+          rescannedFailed,
+          total: merged.length,
+        });
+        const nextRows = merged.map((row) => ({ ...row }));
+        setSnapshot({ rows: nextRows, date, meta });
+        rememberSnapshot(nextRows, date, meta);
+        setMessage(
+          doneMessage({
+            status: "done",
+            date,
+            meta,
+          }),
+        );
+        setState("done");
       } catch {
         setMessage("The live rescan connection dropped before all 28 sites finished.");
         setState("error");
@@ -353,7 +389,7 @@ export function BatchRefreshButton({
       setMessage("Network error — could not reach the refresh API.");
       setState("error");
     }
-  }, [enabled, mode, pollJob, setSnapshot, setScanningId, stopPolling]);
+  }, [enabled, mode, pollJob, rows, setSnapshot, setScanningId, stopPolling]);
 
   const busy = state === "loading";
 
