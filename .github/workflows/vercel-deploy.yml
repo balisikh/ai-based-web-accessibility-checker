@@ -40,9 +40,12 @@ jobs:
 
       - name: Deploy to Vercel production
         working-directory: .
-        run: vercel deploy --prod --yes --token="$VERCEL_TOKEN"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        # GitHub already deploys this repo through Vercel. This extra job only
+        # runs when a token is stored; otherwise it must not fail the push.
+        if: env.VERCEL_TOKEN != ''
+        run: vercel deploy --prod --yes --token="$VERCEL_TOKEN"
