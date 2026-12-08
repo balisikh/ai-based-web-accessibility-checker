@@ -52,6 +52,21 @@ function formatProgress(progress?: {
 function doneMessage(job: NonNullable<BatchRefreshJobResponse["job"]>): string {
   const failed = job.meta?.rescannedFailed ?? 0;
   const updated = job.meta?.rescannedOk;
+  const total = job.meta?.total;
+  if (
+    total !== undefined &&
+    updated !== undefined &&
+    updated + failed === total
+  ) {
+    if (failed === 0) {
+      return job.date
+        ? `All ${total} sites rescanned (${job.date}). Scores on this page are the new results.`
+        : `All ${total} sites rescanned. Scores on this page are the new results.`;
+    }
+    return job.date
+      ? `All ${total} sites rescanned (${job.date}). ${updated} updated on this page. ${failed} kept their previous scores.`
+      : `All ${total} sites rescanned. ${updated} updated on this page. ${failed} kept their previous scores.`;
+  }
   if (failed > 0 && updated !== undefined) {
     return `Rescan finished. ${updated} sites updated on this page. ${failed} kept their previous scores.`;
   }
@@ -212,16 +227,16 @@ export function BatchRefreshButton({
     if (mode === "stream") {
       const initialRows = rows.map((row) => ({ ...row }));
       const merged = initialRows.map((row) => ({ ...row }));
-      const outcomes = new Map<number, boolean>();
+      const reported = new Set<number>();
+      const finalOk = new Map<number, boolean>();
       let activeName: string | undefined;
       const total = merged.length || 28;
-      const checkedCount = () => outcomes.size;
 
       const showProgress = () => {
-        setMessage(parallelMessage(checkedCount(), total, activeName));
+        setMessage(parallelMessage(reported.size, total, activeName));
       };
 
-      const applyChunk = (group: number[], job: StreamJob) => {
+      const applyChunk = (group: number[], job: StreamJob, settleRetries: boolean) => {
         const owned = new Set(group);
         if (job.progress?.siteName && job.progress.siteName !== "scan browser") {
           activeName = job.progress.siteName;
@@ -232,9 +247,7 @@ export function BatchRefreshButton({
         const finished = new Set(
           (job.progress?.finishedIds ?? []).filter((id) => owned.has(id)),
         );
-        for (const id of finished) {
-          if (!outcomes.has(id)) outcomes.set(id, true);
-        }
+        for (const id of finished) reported.add(id);
         let changed = false;
         if (job.results?.length) {
           for (const row of job.results) {
@@ -248,8 +261,13 @@ export function BatchRefreshButton({
         }
         for (const outcome of job.siteOutcomes ?? []) {
           if (!owned.has(outcome.id)) continue;
-          if (!outcome.ok && outcome.retry) outcomes.delete(outcome.id);
-          else outcomes.set(outcome.id, outcome.ok);
+          if (!outcome.ok && outcome.retry && !settleRetries) {
+            finalOk.delete(outcome.id);
+            reported.delete(outcome.id);
+            continue;
+          }
+          finalOk.set(outcome.id, outcome.ok);
+          reported.add(outcome.id);
         }
         if (changed) {
           setSnapshot({ rows: merged.map((row) => ({ ...row })) });
@@ -257,7 +275,11 @@ export function BatchRefreshButton({
         showProgress();
       };
 
-      const readChunkStream = async (res: Response, group: number[]) => {
+      const readChunkStream = async (
+        res: Response,
+        group: number[],
+        settleRetries: boolean,
+      ) => {
         if (!res.body) return;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -265,7 +287,7 @@ export function BatchRefreshButton({
         const consume = (line: string) => {
           if (!line.trim()) return;
           const parsed = JSON.parse(line) as { job?: StreamJob };
-          if (parsed.job) applyChunk(group, parsed.job);
+          if (parsed.job) applyChunk(group, parsed.job, settleRetries);
         };
         while (true) {
           const chunk = await reader.read();
@@ -278,65 +300,67 @@ export function BatchRefreshButton({
         if (buffer.trim()) consume(buffer);
       };
 
-      const runGroup = async (group: number[]) => {
-        let pending = group.filter((id) => !outcomes.has(id));
-        for (let wave = 0; wave < 3 && pending.length > 0; wave += 1) {
-          const requested = [...pending];
-          let started = false;
-          for (let busy = 0; busy < 24 && !started; busy += 1) {
-            try {
-              const res = await fetch("/api/batch/refresh/stream", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  parallel: true,
-                  onlyIds: requested,
-                  results: merged.map((row) => ({ ...row })),
-                }),
-              });
-              if (res.status === 409) {
-                const body = (await res.json().catch(() => ({}))) as { busy?: boolean };
-                if (body.busy) {
-                  await sleep(5_000);
-                  continue;
-                }
-                break;
-              }
-              if (!res.ok || !res.body) {
-                await sleep(3_000);
+      const runGroup = async (group: number[], settleRetries: boolean) => {
+        const pending = group.filter((id) => !finalOk.has(id));
+        if (pending.length === 0) return;
+        for (let busy = 0; busy < 45; busy += 1) {
+          try {
+            const res = await fetch("/api/batch/refresh/stream", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                parallel: true,
+                onlyIds: pending,
+                results: merged.map((row) => ({ ...row })),
+              }),
+            });
+            if (res.status === 409) {
+              const body = (await res.json().catch(() => ({}))) as { busy?: boolean };
+              if (body.busy) {
+                await sleep(2_000);
                 continue;
               }
-              started = true;
-              await readChunkStream(res, requested);
-            } catch {
-              await sleep(3_000);
             }
+            if (!res.ok || !res.body) {
+              await sleep(2_000);
+              continue;
+            }
+            await readChunkStream(res, pending, settleRetries);
+            return;
+          } catch {
+            await sleep(2_000);
           }
-          pending = requested.filter((id) => !outcomes.has(id));
         }
       };
 
       try {
         const ids = initialRows.map((row) => row.id);
-        await Promise.all(groupIds(ids).map((group) => runGroup(group)));
-        let leftovers = ids.filter((id) => !outcomes.has(id));
-        for (let pass = 0; pass < 3 && leftovers.length > 0; pass += 1) {
+        await Promise.all(groupIds(ids).map((group) => runGroup(group, false)));
+        for (let pass = 0; pass < 2; pass += 1) {
+          const missing = ids.filter((id) => !finalOk.has(id));
+          if (missing.length === 0) break;
           activeName = undefined;
           setMessage(
-            `Checking the remaining ${leftovers.length} sites on this page…`,
+            `Checking the remaining ${missing.length} of ${total} sites on this page…`,
           );
-          await runGroup(leftovers);
-          leftovers = ids.filter((id) => !outcomes.has(id));
+          await runGroup(missing, pass === 1);
         }
         setScanningId(null);
-        if (outcomes.size === 0) {
+        if (finalOk.size === 0) {
           setMessage("The live rescan could not start. Press Run a live scan again.");
           setState("error");
           return;
         }
+        if (finalOk.size !== ids.length) {
+          setMessage(
+            `Checking the remaining ${ids.length - finalOk.size} of ${total} sites did not finish. Press Run a live scan again.`,
+          );
+          setState("error");
+          return;
+        }
         const date = new Date().toISOString().slice(0, 10);
-        const rescannedFailed = merged.filter((row) => outcomes.get(row.id) !== true).length;
-        const rescannedOk = merged.length - rescannedFailed;
+        const rescannedOk = ids.filter((id) => finalOk.get(id) === true).length;
+        const rescannedFailed = ids.filter((id) => finalOk.get(id) === false).length;
         const meta = snapshotMeta(date, {
           date,
           rescannedOk,

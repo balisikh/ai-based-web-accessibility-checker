@@ -243,7 +243,7 @@ function parallelChunkResponse(
           baseRows,
           onlyIds,
           chunk: true,
-          deadline: Date.now() + 160_000,
+          deadline: Date.now() + 220_000,
           browserRef,
           onProgress: (progress, results) => {
             send({ job: { status: "running", progress, results } });
