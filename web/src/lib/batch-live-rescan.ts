@@ -94,11 +94,19 @@ async function mapWithConcurrency<T, R>(
 }
 
 /** Live Playwright + axe rescan for all batch sites; failed rows keep prior counts. */
-export async function runBatchLiveRescan(): Promise<BatchSnapshot> {
+export async function runBatchLiveRescan(options?: {
+  baseRows?: WebsiteBatchResult[];
+  onlyIds?: number[];
+}): Promise<BatchSnapshot> {
   const generatedAt = new Date().toISOString();
   const snapshotDate = generatedAt.slice(0, 10);
   const prior = await getBatchSnapshot();
-  const baseRows = prior.results;
+  const seeded =
+    options?.baseRows && options.baseRows.length === prior.results.length
+      ? options.baseRows
+      : prior.results;
+  const baseRows = seeded;
+  const onlyIds = options?.onlyIds ? new Set(options.onlyIds) : null;
   const total = baseRows.length;
 
   const liveRows = baseRows.map((row) => ({ ...row }));
@@ -111,6 +119,26 @@ export async function runBatchLiveRescan(): Promise<BatchSnapshot> {
     baseRows,
     getBatchRescanConcurrency(),
     async (site, index) => {
+      if (onlyIds && !onlyIds.has(site.id)) {
+        const kept = /kept prior snapshot/i.test(site.note ?? "");
+        const skipped: RescanOutcome = {
+          ok: !kept,
+          error: kept ? "kept" : "",
+          row: site,
+        };
+        liveRows[index] = site;
+        finished += 1;
+        setBatchRefreshProgress(
+          {
+            current: finished,
+            total,
+            siteId: site.id,
+            siteName: site.name,
+          },
+          liveRows.map((row) => ({ ...row })),
+        );
+        return skipped;
+      }
       setBatchRefreshProgress(
         {
           current: finished,

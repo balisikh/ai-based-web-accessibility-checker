@@ -6,6 +6,7 @@ import {
 } from "@/lib/batch-refresh-job";
 import { runBatchLiveRescan } from "@/lib/batch-live-rescan";
 import { saveBatchSnapshot } from "@/lib/batch-snapshot-store";
+import type { WebsiteBatchResult } from "@/lib/website-batch-results";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -15,7 +16,32 @@ export const dynamic = "force-dynamic";
  * One-request rescan for Vercel. Progress stays on this connection because
  * serverless instances do not share the in-memory background job.
  */
-export async function POST() {
+export async function POST(request: Request) {
+  let onlyIds: number[] | undefined;
+  let baseRows: WebsiteBatchResult[] | undefined;
+  const raw = await request.text();
+  if (raw.trim()) {
+    try {
+      const body = JSON.parse(raw) as {
+        onlyIds?: unknown;
+        results?: unknown;
+      };
+      if (Array.isArray(body.onlyIds)) {
+        onlyIds = body.onlyIds.filter(
+          (id): id is number => typeof id === "number" && Number.isInteger(id),
+        );
+      }
+      if (Array.isArray(body.results)) {
+        baseRows = body.results as WebsiteBatchResult[];
+      }
+    } catch {
+      return new Response(JSON.stringify({ error: "Invalid rescan payload." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+  }
+
   if (!isVercelBatchStreamEnabled()) {
     return new Response(
       JSON.stringify({
@@ -49,7 +75,7 @@ export async function POST() {
 
       try {
         const work = runBatchRefreshJob(async () => {
-          const snapshot = await runBatchLiveRescan();
+          const snapshot = await runBatchLiveRescan({ baseRows, onlyIds });
           try {
             await saveBatchSnapshot(snapshot);
           } catch (error) {

@@ -140,8 +140,10 @@ export function BatchRefreshButton({
 
     if (mode === "stream") {
       let finished = false;
+      let latestRows: WebsiteBatchResult[] | undefined;
       const applyStreamJob = (job: NonNullable<BatchRefreshJobResponse["job"]>) => {
         if (job.results?.length) {
+          latestRows = job.results;
           setRows(job.results);
           rememberRows(job.results);
         }
@@ -163,14 +165,8 @@ export function BatchRefreshButton({
         setState("error");
       };
 
-      try {
-        const res = await fetch("/api/batch/refresh/stream", { method: "POST" });
-        if (!res.ok || !res.body) {
-          const body = (await res.json().catch(() => ({}))) as { error?: string };
-          setMessage(body.error ?? "Could not start the live rescan.");
-          setState("error");
-          return;
-        }
+      const readJobStream = async (res: Response) => {
+        if (!res.body) return;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -188,6 +184,42 @@ export function BatchRefreshButton({
           for (const line of lines) consume(line);
         }
         if (buffer.trim()) consume(buffer);
+      };
+
+      try {
+        for (let attempt = 0; attempt < 3 && !finished; attempt += 1) {
+          const today = new Date().toISOString().slice(0, 10);
+          const onlyIds = latestRows
+            ?.filter((row) => row.date !== today)
+            .map((row) => row.id);
+          if (attempt > 0 && (!onlyIds || onlyIds.length === 0)) break;
+          if (attempt > 0 && onlyIds) {
+            setMessage(
+              `Continuing the remaining ${onlyIds.length} sites on this page…`,
+            );
+          }
+          const res = await fetch("/api/batch/refresh/stream", {
+            method: "POST",
+            headers:
+              attempt > 0
+                ? { "Content-Type": "application/json" }
+                : undefined,
+            body:
+              attempt > 0 && latestRows && onlyIds
+                ? JSON.stringify({ results: latestRows, onlyIds })
+                : undefined,
+          });
+          if (!res.ok || !res.body) {
+            const body = (await res.json().catch(() => ({}))) as { error?: string };
+            if (attempt === 0 || !latestRows) {
+              setMessage(body.error ?? "Could not start the live rescan.");
+              setState("error");
+              return;
+            }
+            continue;
+          }
+          await readJobStream(res);
+        }
         if (!finished) {
           setScanningId(null);
           setMessage("The live rescan ended before all 28 sites were reported.");
