@@ -15,6 +15,7 @@ type BatchRefreshJobResponse = {
       total: number;
       siteId?: number;
       siteName?: string;
+      finishedIds?: number[];
     };
     results?: WebsiteBatchResult[];
     date?: string;
@@ -181,7 +182,9 @@ export function BatchRefreshButton({
     if (mode === "stream") {
       let finished = false;
       let latestRows: WebsiteBatchResult[] | undefined;
+      const seenFinished = new Set<number>();
       const applyStreamJob = (job: NonNullable<BatchRefreshJobResponse["job"]>) => {
+        for (const id of job.progress?.finishedIds ?? []) seenFinished.add(id);
         if (job.results?.length) {
           latestRows = job.results;
           const meta = snapshotMeta(job.date, job.meta);
@@ -230,11 +233,18 @@ export function BatchRefreshButton({
       try {
         let busyWaits = 0;
         for (let attempt = 0; attempt < 3 && !finished; attempt += 1) {
-          const today = new Date().toISOString().slice(0, 10);
           const onlyIds = latestRows
-            ?.filter((row) => row.date !== today)
-            .map((row) => row.id);
-          if (attempt > 0 && (!onlyIds || onlyIds.length === 0)) break;
+            ?.map((row) => row.id)
+            .filter((id) => !seenFinished.has(id));
+          if (attempt > 0 && (!onlyIds || onlyIds.length === 0)) {
+            finished = true;
+            setScanningId(null);
+            setMessage(
+              "Rescan finished. Scores on this page are the latest results.",
+            );
+            setState("done");
+            break;
+          }
           if (attempt > 0 && onlyIds) {
             setMessage(
               `Continuing the remaining ${onlyIds.length} sites on this page…`,
@@ -283,8 +293,13 @@ export function BatchRefreshButton({
           await readJobStream(res);
         }
         if (!finished) {
+          const reported = seenFinished.size;
           setScanningId(null);
-          setMessage("The live rescan ended before all 28 sites were reported.");
+          setMessage(
+            reported > 0
+              ? `Rescan stopped after ${reported} of 28 sites. The scores already shown are saved. Press Run a live scan to check the rest.`
+              : "The live rescan ended before all 28 sites were reported.",
+          );
           setState("error");
         }
       } catch {

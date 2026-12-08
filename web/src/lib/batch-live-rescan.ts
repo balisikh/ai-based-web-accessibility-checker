@@ -111,7 +111,21 @@ export async function runBatchLiveRescan(options?: {
   const total = baseRows.length;
 
   const liveRows = baseRows.map((row) => ({ ...row }));
-  let finished = 0;
+  const finishedIds: number[] = [];
+
+  const report = (site: { id: number; name: string }, done: boolean) => {
+    if (done && !finishedIds.includes(site.id)) finishedIds.push(site.id);
+    setBatchRefreshProgress(
+      {
+        current: finishedIds.length,
+        total,
+        siteId: site.id,
+        siteName: site.name,
+        finishedIds: [...finishedIds],
+      },
+      liveRows.map((row) => ({ ...row })),
+    );
+  };
 
   if (process.env.VERCEL === "1") {
     setBatchRefreshProgress(
@@ -162,27 +176,10 @@ export async function runBatchLiveRescan(options?: {
           row: site,
         };
         liveRows[index] = site;
-        finished += 1;
-        setBatchRefreshProgress(
-          {
-            current: finished,
-            total,
-            siteId: site.id,
-            siteName: site.name,
-          },
-          liveRows.map((row) => ({ ...row })),
-        );
+        report(site, true);
         return skipped;
       }
-      setBatchRefreshProgress(
-        {
-          current: finished,
-          total,
-          siteId: site.id,
-          siteName: site.name,
-        },
-        liveRows.map((row) => ({ ...row })),
-      );
+      report(site, false);
       if (Date.now() > stopAt) {
         const note = site.note
           ? `${site.note}; rescan ${snapshotDate} stopped at the host time limit — kept prior snapshot`
@@ -193,30 +190,12 @@ export async function runBatchLiveRescan(options?: {
           row: { ...site, date: snapshotDate, note },
         };
         liveRows[index] = outcome.row;
-        finished += 1;
-        setBatchRefreshProgress(
-          {
-            current: finished,
-            total,
-            siteId: site.id,
-            siteName: site.name,
-          },
-          liveRows.map((row) => ({ ...row })),
-        );
+        report(site, true);
         return outcome;
       }
       const outcome = await rescanSite(site, snapshotDate);
       liveRows[index] = outcome.row;
-      finished += 1;
-      setBatchRefreshProgress(
-        {
-          current: finished,
-          total,
-          siteId: site.id,
-          siteName: site.name,
-        },
-        liveRows.map((row) => ({ ...row })),
-      );
+      report(site, true);
       return outcome;
     },
   );

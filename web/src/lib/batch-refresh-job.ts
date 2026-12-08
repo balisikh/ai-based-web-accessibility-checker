@@ -6,6 +6,8 @@ export type BatchRefreshProgress = {
   total: number;
   siteId?: number;
   siteName?: string;
+  /** Sites already handled in this run, so a cut-off request can resume the rest. */
+  finishedIds?: number[];
 };
 
 export type BatchRefreshJobState =
