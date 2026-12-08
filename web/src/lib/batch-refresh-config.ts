@@ -33,9 +33,12 @@ export function getBatchRefreshRateLimit(): RateLimitOptions {
   };
 }
 
-/** Parallel live rescans. Four pages at once, with images and video skipped. */
+/**
+ * Parallel live rescans. Local Chrome can take four pages.
+ * The Vercel browser runs in one process, so two pages keeps the count moving.
+ */
 export function getBatchRescanConcurrency(): number {
-  const fallback = 4;
+  const fallback = process.env.VERCEL === "1" ? 2 : 4;
   return Math.min(6, Math.max(1, envInt("BATCH_RESCAN_CONCURRENCY", fallback)));
 }
 

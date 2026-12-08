@@ -23,6 +23,25 @@ function resetBrowserInstance(): void {
   browserPromise = null;
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)),
+      ms,
+    );
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 async function getBrowser(): Promise<Browser> {
   if (browserPromise) {
     try {
@@ -403,6 +422,11 @@ function rethrowScanError(error: unknown): never {
     );
   }
   throw error instanceof Error ? error : new Error(message);
+}
+
+/** Unpack and launch the scan browser once, so a stuck startup cannot hold the batch at 0. */
+export async function prepareScanBrowser(timeoutMs = 25_000): Promise<void> {
+  await withTimeout(getBrowser(), timeoutMs, "Browser startup");
 }
 
 /**

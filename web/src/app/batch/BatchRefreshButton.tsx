@@ -38,10 +38,13 @@ function formatProgress(progress?: {
   if (!progress) {
     return "Rescanning all 28 sites in the background…";
   }
-  if (progress.siteName) {
-    return `Scanning ${progress.siteName} (${progress.current}/${progress.total})…`;
+  if (progress.siteName === "scan browser") {
+    return `Opening the scan browser (0 of ${progress.total} finished)…`;
   }
-  return `Rescanning ${progress.current}/${progress.total}…`;
+  if (progress.siteName) {
+    return `Scanning ${progress.siteName} (${progress.current} of ${progress.total} finished)…`;
+  }
+  return `Rescanning ${progress.current} of ${progress.total}…`;
 }
 
 function doneMessage(job: NonNullable<BatchRefreshJobResponse["job"]>): string {

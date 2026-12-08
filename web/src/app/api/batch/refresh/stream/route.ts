@@ -68,6 +68,12 @@ export async function POST(request: Request) {
         controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
       };
 
+      send({
+        job: {
+          status: "running",
+          progress: { current: 0, total: 28, siteName: "scan browser" },
+        },
+      });
       const pump = setInterval(() => {
         const job = getBatchRefreshJob();
         if (job.status === "running") send({ job });

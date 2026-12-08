@@ -1,4 +1,4 @@
-import { analyzeUrlWithAxe } from "./live-scan";
+import { analyzeUrlWithAxe, prepareScanBrowser } from "./live-scan";
 import { countBySeverity, scoreFromIssues } from "./store";
 import {
   getBatchRescanConcurrency,
@@ -112,6 +112,37 @@ export async function runBatchLiveRescan(options?: {
 
   const liveRows = baseRows.map((row) => ({ ...row }));
   let finished = 0;
+
+  if (process.env.VERCEL === "1") {
+    setBatchRefreshProgress(
+      { current: 0, total, siteName: "scan browser" },
+      liveRows.map((row) => ({ ...row })),
+    );
+    try {
+      await prepareScanBrowser(25_000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const results = baseRows.map((site) => ({
+        ...site,
+        date: snapshotDate,
+        note: site.note
+          ? `${site.note}; rescan ${snapshotDate} failed (${message.slice(0, 80)}) — kept prior snapshot`
+          : `Rescan ${snapshotDate} failed (${message.slice(0, 80)}) — kept prior snapshot`,
+      }));
+      return {
+        generatedAt,
+        date: snapshotDate,
+        meta: {
+          date: snapshotDate,
+          rescannedOk: 0,
+          rescannedFailed: baseRows.length,
+          total: baseRows.length,
+        },
+        results,
+        summary: computeBatchSummary(results),
+      };
+    }
+  }
   // Leave time to send the finished payload before Vercel stops the request at 300s.
   const stopAt =
     process.env.VERCEL === "1" ? Date.now() + 250_000 : Number.POSITIVE_INFINITY;
