@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <title>Lumen — Issues and Fixes</title>
+  <style>
+    @page { margin: 10mm 8mm; }
+    body { font-family: "Segoe UI", system-ui, sans-serif; color: #14221f; line-height: 1.45; max-width: 920px; margin: 0 auto; padding: 1rem 1.25rem; font-size: 10.5pt; }
+    h1 { color: #083f44; font-size: 1.55rem; margin-bottom: 0.2rem; page-break-after: avoid; }
+    h2 { color: #083f44; font-size: 1.05rem; margin-top: 1.1rem; border-bottom: 2px solid rgba(13,92,99,.15); padding-bottom: 0.25rem; page-break-after: avoid; }
+    h3 { color: #0d5c63; font-size: 0.95rem; margin-top: 0.85rem; page-break-after: avoid; }
+    p { margin: 0.4rem 0; font-size: 0.88rem; }
+    .note { background: #f3f7f5; border-left: 4px solid #e85d04; padding: 0.55rem 0.75rem; margin: 0.65rem 0; font-size: 0.85rem; }
+    .footer-note { font-size: 0.75rem; color: #3d524c; margin-top: 1rem; }
+    table { border-collapse: collapse; width: 100%; margin: 0.45rem 0 0.65rem; font-size: 0.8rem; page-break-inside: avoid; }
+    th, td { border: 1px solid rgba(20,34,31,.12); padding: 0.3rem 0.45rem; text-align: left; vertical-align: top; }
+    th { background: rgba(13,92,99,.08); }
+    td:first-child { font-weight: 600; width: 22%; color: #083f44; }
+    figure { margin: 0.85rem 0 1.1rem; page-break-inside: avoid; }
+    figcaption { font-weight: 600; margin-bottom: 0.35rem; color: #083f44; font-size: 0.88rem; }
+    figure img { display: block; width: 100%; height: auto; border: 1px solid rgba(20,34,31,.12); border-radius: 6px; }
+    figure.shot-mobile { max-width: 380px; margin-left: auto; margin-right: auto; }
+    pre { background: #f3f7f5; border: 1px solid rgba(20,34,31,.1); border-radius: 6px; padding: 0.5rem 0.65rem; font-size: 0.78rem; overflow-x: auto; page-break-inside: avoid; }
+    code { font-family: Consolas, "Courier New", monospace; font-size: 0.82em; background: rgba(13,92,99,.06); padding: 0.05rem 0.25rem; border-radius: 3px; }
+    pre code { background: none; padding: 0; }
+    ul, ol { padding-left: 1.15rem; font-size: 0.85rem; margin: 0.35rem 0; }
+    li { margin: 0.15rem 0; }
+    hr { border: none; border-top: 1px solid rgba(20,34,31,.12); margin: 0.75rem 0; }
+    blockquote.note { margin: 0.65rem 0; }
+    h2, h3 { break-after: avoid; }
+    table, figure, pre { break-inside: avoid; }
+  </style>
+</head>
+<body>
+<h1>Lumen — Issues and Fixes</h1>
+<p>Issues found while building and running Lumen, and the fix for each one, from the first live-site failure through the shared scan on <strong>8 December 2026</strong>.</p>
+<p>Local app: http://127.0.0.1:4376</p>
+<p>Live site: https://ai-based-web-accessibility-checker.vercel.app</p>
+<p>Product guide: <code>docs/Lumen-Portfolio-Documentation.pdf</code></p>
+<blockquote class="note">Each item states what broke, why, and what was changed. The current batch record is <strong>8 December 2026</strong>: <strong>10 pass / 18 fail</strong>, <strong>381</strong> issues, <strong>27 of 28</strong> sites scanned live.</blockquote>
+<hr />
+<h2>1. The live address returned 404</h2>
+<ul>
+<li><strong>Issue:</strong> Opening the public Vercel address did not show Lumen. The response was a 404, or a deploy that finished in about a second and served nothing useful.</li>
+<li><strong>Why:</strong> Two Vercel projects were building the same repository. The empty project at the repository root was not the Next.js app. A root <code>vercel.json</code> sent the build to that empty project.</li>
+<li><strong>Fix:</strong> The live domain stays on the project that actually contains the app. The Next.js app is built only from the <code>web</code> folder. The root <code>vercel.json</code> was removed. Deploys that finish in a couple of seconds and are not the <code>web</code> app are ignored.</li>
+</ul>
+<h2>2. Vercel installs failed while downloading a browser</h2>
+<ul>
+<li><strong>Issue:</strong> Production builds failed during <code>npm ci</code> because Playwright tried to download a full browser.</li>
+<li><strong>Why:</strong> The live site does not use that downloaded browser. The scan browser is supplied separately.</li>
+<li><strong>Fix:</strong> The Vercel install command sets <code>PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1</code>.</li>
+</ul>
+<h2>3. The deploy was rejected for running too long</h2>
+<ul>
+<li><strong>Issue:</strong> Vercel refused the project configuration because a serverless function asked for more than the plan allows.</li>
+<li><strong>Why:</strong> The Hobby plan caps a function at <strong>300 seconds</strong>.</li>
+<li><strong>Fix:</strong> Scan routes stay at <code>maxDuration</code> <strong>300</strong>. Function memory was not increased.</li>
+</ul>
+<h2>4. The live database could not keep a file</h2>
+<ul>
+<li><strong>Issue:</strong> Saving scan data on Vercel failed or disappeared on the next request.</li>
+<li><strong>Why:</strong> The serverless disk is read-only except for <code>/tmp</code>, and <code>/tmp</code> belongs to one running server only.</li>
+<li><strong>Fix:</strong> On Vercel, PGlite uses <code>/tmp/lumen-pg</code>. That keeps one server working. It is not the store other visitors read. The shared result is issue 15.</li>
+</ul>
+<h2>5. The live scan had no browser files</h2>
+<ul>
+<li><strong>Issue:</strong> <strong>Run a live scan</strong> on the live site could not start Chromium.</li>
+<li><strong>Why:</strong> The serverless function did not include the <code>@sparticuz/chromium</code> files it needed at runtime.</li>
+<li><strong>Fix:</strong> Those browser files are traced into the scan routes. Chromium is used only when <code>VERCEL</code> is set. Localhost still uses the Chrome installed on the machine.</li>
+</ul>
+<h2>6. One slow site was scanned twice</h2>
+<ul>
+<li><strong>Issue:</strong> A site that was still running got picked up again, so the batch did extra work and the count was wrong.</li>
+<li><strong>Why:</strong> A cut-off request and a follow-up request both treated the same site as unfinished.</li>
+<li><strong>Fix:</strong> A site is finished only when that run reports an outcome for it. A follow-up scans the sites that still have no outcome.</li>
+</ul>
+<h2>7. A browser that would not close stalled the batch</h2>
+<ul>
+<li><strong>Issue:</strong> The scan stopped advancing because closing one site’s page never returned.</li>
+<li><strong>Why:</strong> Waiting for <code>page.close()</code> blocked the rest of the 28 sites.</li>
+<li><strong>Fix:</strong> The site timeout fires even if the page is still closing, and closing the browser context is capped at about two seconds. The batch moves on. That site keeps its previous score.</li>
+</ul>
+<h2>8. An old “running” scan blocked the next one</h2>
+<ul>
+<li><strong>Issue:</strong> Pressing <strong>Run a live scan</strong> again said a scan was already running, even though nothing was happening.</li>
+<li><strong>Why:</strong> If the host killed the function, the in-memory job could stay marked running.</li>
+<li><strong>Fix:</strong> A running mark with no active work, or older than about <strong>290 seconds</strong>, is cleared so a new scan can start.</li>
+</ul>
+<h2>9. The host cut the scan off before all 28 sites</h2>
+<ul>
+<li><strong>Issue:</strong> The live scan stopped part way through. The page could show a count such as 24 of 28 and then a “finished” message for only those sites.</li>
+<li><strong>Why:</strong> One serverless request cannot run for longer than five minutes. Early versions also ended the run when the first request stopped, and an older page script printed “Rescan finished. N of 28 sites were checked.”</li>
+<li><strong>Fix:</strong> The 28 sites are split into <strong>four groups</strong>. Each group has its own browser and checks <strong>two</strong> sites at a time. If one server is already scanning, it returns <strong>409</strong> and the page tries another. Groups that are cut off are continued. Sites that already finished are not scanned again. A run that already has an outcome for every site does not start another full pass.</li>
+</ul>
+<h2>10. Copying localhost speed made the live scan stick at zero</h2>
+<ul>
+<li><strong>Issue:</strong> Making the live scan use the same settings as localhost (four pages at once, 20 seconds per site) did not make it faster. The count stayed at 0, or the host ended the run.</li>
+<li><strong>Why:</strong> The live browser runs as one process. Four pages in that process stalled it. Longer site limits used up the five-minute host cutoff.</li>
+<li><strong>Fix:</strong> Those localhost settings were not kept on Vercel. The live scan stays at two sites at a time, <strong>12 seconds</strong> per site, in four groups. Localhost stays at four sites at a time, <strong>20 seconds</strong> per site, with Chrome already installed and no host cutoff.</li>
+</ul>
+<h2>11. The page looked stuck while the browser was opening</h2>
+<ul>
+<li><strong>Issue:</strong> After pressing the button, the page did not show which site was being scanned. It looked idle while Chromium was still starting.</li>
+<li><strong>Why:</strong> The first progress event had no site name yet.</li>
+<li><strong>Fix:</strong> That stage now says the scan browser is opening, <strong>0 of 28</strong> finished. Later lines name the site and the number finished. The button and a progress bar show the same count. The row being scanned is highlighted.</li>
+</ul>
+<h2>12. The batch page restore failed CI</h2>
+<ul>
+<li><strong>Issue:</strong> A build failed lint on the batch page after it started remembering the scan in the browser.</li>
+<li><strong>Why:</strong> Saving the snapshot updated React state inside an effect, which the project’s lint rule rejects.</li>
+<li><strong>Fix:</strong> The page reads the saved snapshot with <code>useSyncExternalStore</code> instead of setting state in that effect.</li>
+</ul>
+<h2>13. The page still said 30 November and 8 pass / 20 fail</h2>
+<ul>
+<li><strong>Issue:</strong> The live batch was <strong>10 pass / 18 fail</strong> from <strong>8 December</strong>, but several places still described an older scan.</li>
+<li><strong>Why:</strong> The resync line, the search-result text, the backup list, <code>TEST_RESULTS.md</code>, <code>TEST_PLAN.md</code>, and the portfolio notes had not been rewritten when the 8 December scan was saved.</li>
+<li><strong>Fix:</strong> Those records were set to <strong>2026-12-08</strong>, <strong>10 pass / 18 fail</strong>, <strong>381</strong> issues, <strong>27 of 28</strong> scanned live. YouTube is a clean pass. example.com is a fail (score 37). Amazon UK still records that its rescans failed and its previous score was kept.</li>
+<li><strong>Also fixed:</strong> The batch introduction had lost the space before <strong>Run a live scan</strong>, so it read as “snapshot).Run”. The space was put back.</li>
+</ul>
+<h2>14. A thinner saved scan covered the real results</h2>
+<ul>
+<li><strong>Issue:</strong> The live page in one browser showed <strong>9 pass / 19 fail</strong>, <strong>386</strong> issues, and “18 of 28 scanned”, while the server still had the full 8 December record.</li>
+<li><strong>Why:</strong> That browser had stored an earlier run that finished fewer sites. The page preferred any saved run from the same date, even when it was worse.</li>
+<li><strong>Fix:</strong> A saved browser run replaces the shared record only when it accounts for all 28 sites and scans at least as many sites successfully. On the same day, a tie keeps the shared snapshot. A thinner run is removed on reload. The page still updates while a scan is in progress.</li>
+</ul>
+<h2>15. A finished live scan was visible in only one browser</h2>
+<ul>
+<li><strong>Issue:</strong> Pressing <strong>Run a live scan</strong> on the public site updated the browser that pressed the button. Another visitor still saw the committed 8 December snapshot.</li>
+<li><strong>Why:</strong> The finished rows were stored in that browser and in <code>/tmp</code> on the one server that ran the scan. There was no shared database, so the next server had nothing to read.</li>
+<li><strong>Fix:</strong> A private Blob store is connected to the live project. Each group writes the sites it finished. When all <strong>28</strong> sites have an outcome, that result is stored for every visitor. Health on the live site reports <code>batchStore: shared</code>. Until a new full scan finishes, the page still shows the 8 December record. Localhost keeps its own copy and does not overwrite the live site. <code>TEST_RESULTS.md</code> still changes only when a new run is written into the project.</li>
+</ul>
+<h2>16. Local pages appeared as plain text</h2>
+<ul>
+<li><strong>Issue:</strong> During local testing the app briefly showed unstyled text, with navigation labels run together.</li>
+<li><strong>Why:</strong> The design was still there. A stale <code>.next</code> build failed to load the CSS file.</li>
+<li><strong>Fix:</strong> Dev and build use webpack. Rebuilding and confirming the CSS file returns <strong>200</strong> restored the styled pages.</li>
+</ul>
+<h2>17. What was considered and not adopted</h2>
+<ul>
+<li><strong>One-minute live scan:</strong> Shortening the 12-second site limit would finish the clock sooner and leave slow sites on their old scores. The five-minute figure is the host maximum, not the target time. It was left in place.</li>
+<li><strong>Whole-site crawl:</strong> Following every link on a website and scanning those pages was not required. The checker scans one address. The batch scans 28 fixed pages.</li>
+<li><strong>Accounts and sign-in:</strong> Not required for this version. The app stays usable without a login.</li>
+<li><strong>A separate always-on Chrome worker:</strong> That is the way to bring the live button closer to localhost speed. It was not required to make the current checker and the shared 8 December record work.</li>
+</ul>
+<hr />
+<h2>Where things stand</h2>
+<ul>
+<li>Localhost and the live site both show the <strong>8 December</strong> batch: <strong>28</strong> tested, <strong>10 pass</strong>, <strong>18 fail</strong>, <strong>381</strong> issues, <strong>27 of 28</strong> scanned live.</li>
+<li><strong>Run a live scan</strong> is on the batch page in both places. One URL belongs on <strong>Checker</strong>.</li>
+<li>A finished 28-site scan on the live site is stored for the next visitor.</li>
+<li>The product guide, with the feature list and screenshots, is <code>docs/Lumen-Portfolio-Documentation.pdf</code>.</li>
+</ul>
+<p class="footer-note">Assistive findings only. This is not a legal accessibility certificate.</p>
+</body>
+</html>

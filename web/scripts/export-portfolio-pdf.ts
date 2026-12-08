@@ -206,12 +206,12 @@ function mdToHtml(md: string): string {
   return html.join("\n");
 }
 
-function buildHtml(body: string): string {
+function buildHtml(body: string, title: string): string {
   return `<!DOCTYPE html>
 <html lang="en-GB">
 <head>
   <meta charset="utf-8" />
-  <title>Lumen — Portfolio Documentation</title>
+  <title>${escapeHtml(title)}</title>
   <style>
     @page { margin: 10mm 8mm; }
     body { font-family: "Segoe UI", system-ui, sans-serif; color: #14221f; line-height: 1.45; max-width: 920px; margin: 0 auto; padding: 1rem 1.25rem; font-size: 10.5pt; }
@@ -247,10 +247,14 @@ ${body}
 }
 
 async function main(): Promise<void> {
-  const md = await readFile(MD, "utf8");
+  const mdPath = process.argv[2] ? path.resolve(process.argv[2]) : MD;
+  const htmlPath = process.argv[3] ? path.resolve(process.argv[3]) : HTML;
+  const pdfPath = process.argv[4] ? path.resolve(process.argv[4]) : OUT;
+  const md = await readFile(mdPath, "utf8");
+  const title = md.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? "Lumen — Portfolio Documentation";
   const body = mdToHtml(md);
-  const html = buildHtml(body);
-  await writeFile(HTML, html, "utf8");
+  const html = buildHtml(body, title);
+  await writeFile(htmlPath, html, "utf8");
 
   const browser = await chromium.launch({
     headless: true,
@@ -258,19 +262,19 @@ async function main(): Promise<void> {
   });
   try {
     const page = await browser.newPage();
-    await page.goto(pathToFileURL(HTML).href, {
+    await page.goto(pathToFileURL(htmlPath).href, {
       waitUntil: "load",
       timeout: 60_000,
     });
     await page.waitForTimeout(800);
     await page.pdf({
-      path: OUT,
+      path: pdfPath,
       format: "A4",
       printBackground: true,
       margin: { top: "10mm", bottom: "10mm", left: "8mm", right: "8mm" },
     });
-    console.log("Wrote", OUT);
-    console.log("Wrote", HTML);
+    console.log("Wrote", pdfPath);
+    console.log("Wrote", htmlPath);
   } finally {
     await browser.close();
   }
