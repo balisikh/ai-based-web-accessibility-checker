@@ -120,7 +120,10 @@ export async function runBatchLiveRescan(options?: {
     getBatchRescanConcurrency(),
     async (site, index) => {
       if (onlyIds && !onlyIds.has(site.id)) {
-        const kept = /kept prior snapshot/i.test(site.note ?? "");
+        const kept = new RegExp(
+          `rescan ${snapshotDate}[\\s\\S]*kept prior snapshot`,
+          "i",
+        ).test(site.note ?? "");
         const skipped: RescanOutcome = {
           ok: !kept,
           error: kept ? "kept" : "",
