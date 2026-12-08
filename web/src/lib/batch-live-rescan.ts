@@ -20,6 +20,7 @@ type RescanOutcome =
 async function rescanSite(
   site: WebsiteBatchResult,
   snapshotDate: string,
+  timeoutMs: number,
 ): Promise<RescanOutcome> {
   try {
     const { issues } = await analyzeUrlWithAxe(
@@ -27,7 +28,7 @@ async function rescanSite(
       site.url,
       undefined,
       {
-        timeoutMs: getBatchRescanSiteTimeoutMs(),
+        timeoutMs,
         retry: false,
         fast: true,
       },
@@ -98,6 +99,8 @@ async function mapWithConcurrency<T, R>(
 export async function runBatchLiveRescan(options?: {
   baseRows?: WebsiteBatchResult[];
   onlyIds?: number[];
+  /** Stop starting new sites after this timestamp so the request can report done. */
+  deadline?: number;
 }): Promise<BatchSnapshot> {
   const generatedAt = new Date().toISOString();
   const snapshotDate = generatedAt.slice(0, 10);
@@ -157,9 +160,7 @@ export async function runBatchLiveRescan(options?: {
       };
     }
   }
-  // Leave time to send the finished payload before Vercel stops the request at 300s.
-  const stopAt =
-    process.env.VERCEL === "1" ? Date.now() + 250_000 : Number.POSITIVE_INFINITY;
+  const stopAt = options?.deadline ?? Number.POSITIVE_INFINITY;
 
   const outcomes = await mapWithConcurrency(
     baseRows,
@@ -193,7 +194,12 @@ export async function runBatchLiveRescan(options?: {
         report(site, true);
         return outcome;
       }
-      const outcome = await rescanSite(site, snapshotDate);
+      const remaining = stopAt - Date.now();
+      const outcome = await rescanSite(
+        site,
+        snapshotDate,
+        Math.max(3_000, Math.min(getBatchRescanSiteTimeoutMs(), remaining)),
+      );
       liveRows[index] = outcome.row;
       report(site, true);
       return outcome;

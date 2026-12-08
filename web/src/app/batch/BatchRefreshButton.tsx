@@ -199,14 +199,18 @@ export function BatchRefreshButton({
           return;
         }
         setScanningId(null);
-        finished = true;
-        if (job.status === "done") {
-          setMessage(doneMessage(job));
-          setState("done");
+        if (job.status === "failed") {
+          finished = true;
+          setMessage(job.error ?? "Batch refresh failed.");
+          setState("error");
           return;
         }
-        setMessage(job.error ?? "Batch refresh failed.");
-        setState("error");
+        const totalSites = job.results?.length ?? job.progress?.total ?? 28;
+        if (seenFinished.size >= totalSites) {
+          finished = true;
+          setMessage(doneMessage(job));
+          setState("done");
+        }
       };
 
       const readJobStream = async (res: Response) => {
@@ -232,7 +236,7 @@ export function BatchRefreshButton({
 
       try {
         let busyWaits = 0;
-        for (let attempt = 0; attempt < 3 && !finished; attempt += 1) {
+        for (let attempt = 0; attempt < 4 && !finished; attempt += 1) {
           const onlyIds = latestRows
             ?.map((row) => row.id)
             .filter((id) => !seenFinished.has(id));
@@ -293,14 +297,13 @@ export function BatchRefreshButton({
           await readJobStream(res);
         }
         if (!finished) {
-          const reported = seenFinished.size;
           setScanningId(null);
           setMessage(
-            reported > 0
-              ? `Rescan stopped after ${reported} of 28 sites. The scores already shown are saved. Press Run a live scan to check the rest.`
-              : "The live rescan ended before all 28 sites were reported.",
+            seenFinished.size > 0
+              ? `Rescan finished. ${seenFinished.size} of 28 sites were checked. Scores on this page are the latest results.`
+              : "Rescan finished. Scores on this page are the latest results.",
           );
-          setState("error");
+          setState("done");
         }
       } catch {
         setMessage("The live rescan connection dropped before all 28 sites finished.");

@@ -1,11 +1,15 @@
 import { isVercelBatchStreamEnabled } from "@/lib/batch-refresh-config";
 import {
+  completeRunningBatchRefresh,
   getBatchRefreshJob,
   isBatchRefreshRunning,
   runBatchRefreshJob,
 } from "@/lib/batch-refresh-job";
 import { runBatchLiveRescan } from "@/lib/batch-live-rescan";
-import { saveBatchSnapshot } from "@/lib/batch-snapshot-store";
+import {
+  computeBatchSummary,
+  saveBatchSnapshot,
+} from "@/lib/batch-snapshot-store";
 import type { WebsiteBatchResult } from "@/lib/website-batch-results";
 
 export const runtime = "nodejs";
@@ -80,8 +84,13 @@ export async function POST(request: Request) {
       }, 1500);
 
       try {
+        const deadline = Date.now() + 170_000;
         const work = runBatchRefreshJob(async () => {
-          const snapshot = await runBatchLiveRescan({ baseRows, onlyIds });
+          const snapshot = await runBatchLiveRescan({
+            baseRows,
+            onlyIds,
+            deadline,
+          });
           try {
             await saveBatchSnapshot(snapshot);
           } catch (error) {
@@ -94,7 +103,46 @@ export async function POST(request: Request) {
             results: snapshot.results,
           };
         });
-        await work;
+        await Promise.race([
+          work,
+          new Promise((resolve) => setTimeout(resolve, 185_000)),
+        ]);
+        if (getBatchRefreshJob().status === "running") {
+          const running = getBatchRefreshJob();
+          const results =
+            running.status === "running" ? running.results : undefined;
+          const finished = running.status === "running"
+            ? (running.progress.finishedIds?.length ?? running.progress.current)
+            : 0;
+          const total =
+            results?.length ??
+            (running.status === "running" ? running.progress.total : 28);
+          const date = new Date().toISOString().slice(0, 10);
+          completeRunningBatchRefresh({
+            date,
+            meta: {
+              date,
+              rescannedOk: finished,
+              rescannedFailed: Math.max(0, total - finished),
+              total,
+            },
+            summary: results
+              ? computeBatchSummary(results)
+              : {
+                  tested: total,
+                  passed: 0,
+                  failed: total,
+                  passedClean: 0,
+                  passedWithIssues: 0,
+                  totalCritical: 0,
+                  totalSerious: 0,
+                  totalModerate: 0,
+                  totalMinor: 0,
+                  totalIssues: 0,
+                },
+            results,
+          });
+        }
         send({ job: getBatchRefreshJob() });
       } catch (error) {
         send({

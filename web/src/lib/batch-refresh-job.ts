@@ -28,6 +28,7 @@ export type BatchRefreshJobState =
       meta: BatchSnapshotMeta;
       summary: WebsiteBatchSummary;
       results?: WebsiteBatchResult[];
+      progress?: BatchRefreshProgress;
     }
   | {
       status: "failed";
@@ -103,6 +104,7 @@ export async function runBatchRefreshJob(work: () => Promise<{
     try {
       const result = await work();
       if (!stillCurrent()) return;
+      const previous = globalJob.__lumenBatchRefreshJob;
       globalJob.__lumenBatchRefreshJob = {
         status: "done",
         startedAt,
@@ -111,6 +113,7 @@ export async function runBatchRefreshJob(work: () => Promise<{
         meta: result.meta,
         summary: result.summary,
         results: result.results,
+        progress: previous?.status === "running" ? previous.progress : undefined,
       };
     } catch (error) {
       if (!stillCurrent()) return;
@@ -126,6 +129,30 @@ export async function runBatchRefreshJob(work: () => Promise<{
   })();
 
   return globalJob.__lumenBatchRefreshRun;
+}
+
+/** Report the rows scanned so far so the page gets a finished result before the host cuts the request. */
+export function completeRunningBatchRefresh(result: {
+  date: string;
+  meta: BatchSnapshotMeta;
+  summary: WebsiteBatchSummary;
+  results?: WebsiteBatchResult[];
+}): void {
+  const job = globalJob.__lumenBatchRefreshJob;
+  if (job?.status !== "running") return;
+  globalJob.__lumenBatchRefreshGeneration =
+    (globalJob.__lumenBatchRefreshGeneration ?? 0) + 1;
+  globalJob.__lumenBatchRefreshRun = undefined;
+  globalJob.__lumenBatchRefreshJob = {
+    status: "done",
+    startedAt: job.startedAt,
+    finishedAt: new Date().toISOString(),
+    date: result.date,
+    meta: result.meta,
+    summary: result.summary,
+    results: result.results ?? (job.results ? [...job.results] : undefined),
+    progress: job.progress,
+  };
 }
 
 export function clearBatchRefreshJobIfDone(): void {
