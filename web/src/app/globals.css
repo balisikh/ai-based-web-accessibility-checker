@@ -2215,6 +2215,51 @@ html[data-theme="system"] .sev-pill.sev-minor {
   color: var(--ink-soft);
 }
 
+.batch-scan-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.batch-scan-meter-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--brand-deep);
+}
+
+.batch-scan-meter-track {
+  height: 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  overflow: hidden;
+}
+
+.batch-scan-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+  transition: width 240ms ease;
+}
+
+.batch-scan-meter-done .batch-scan-meter-top {
+  color: var(--pass);
+}
+
+.batch-scan-meter-done .batch-scan-meter-fill {
+  background: var(--pass);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .batch-scan-meter-fill {
+    transition: none;
+  }
+}
+
 .batch-lede-section {
   margin-bottom: 1.25rem;
 }
@@ -2713,6 +2758,15 @@ html[data-theme="system"] .batch-badge-fail {
 .batch-row-scanning {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
+  background: color-mix(in srgb, var(--brand) 16%, var(--batch-tile-bg));
+  box-shadow: inset 4px 0 0 var(--brand);
+}
+
+.batch-card-scanning {
+  outline: 2px solid var(--brand);
+  outline-offset: 0;
+  background: color-mix(in srgb, var(--brand) 16%, var(--batch-tile-bg));
+  box-shadow: inset 4px 0 0 var(--brand);
 }
 
 .batch-row-callout-pass {

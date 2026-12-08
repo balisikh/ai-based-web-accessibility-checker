@@ -97,6 +97,29 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function meterFromStatus(
+  message: string | null,
+  status: RefreshState,
+): { current: number; total: number } | null {
+  if (!message) return null;
+  if (status === "done") {
+    const all = message.match(/All (\d+) sites rescanned/);
+    if (!all) return null;
+    const total = Number(all[1]);
+    return { current: total, total };
+  }
+  if (status !== "loading") return null;
+  const finished = message.match(/(\d+) of (\d+) finished/);
+  if (finished) {
+    return { current: Number(finished[1]), total: Number(finished[2]) };
+  }
+  const rescanning = message.match(/Rescanning (\d+) of (\d+)/);
+  if (rescanning) {
+    return { current: Number(rescanning[1]), total: Number(rescanning[2]) };
+  }
+  return null;
+}
+
 function parallelMessage(finished: number, total: number, siteName?: string): string {
   if (siteName) {
     return `Scanning ${siteName} (${finished} of ${total} finished)… Staying on this page — all 28 sites update here.`;
@@ -340,8 +363,8 @@ export function BatchRefreshButton({
           const missing = ids.filter((id) => !finalOk.has(id));
           if (missing.length === 0) break;
           activeName = undefined;
-          setMessage(
-            `Checking the remaining ${missing.length} of ${total} sites on this page…`,
+            setMessage(
+            `${total - missing.length} of ${total} finished. Checking the remaining ${missing.length}… Staying on this page — all 28 sites update here.`,
           );
           await runGroup(missing, pass === 1);
         }
@@ -429,6 +452,9 @@ export function BatchRefreshButton({
   }, [enabled, mode, pollJob, rows, setSnapshot, setScanningId, stopPolling]);
 
   const busy = state === "loading";
+  const meter = meterFromStatus(message, state);
+  const meterPct =
+    meter && meter.total > 0 ? Math.round((meter.current / meter.total) * 100) : 0;
 
   return (
     <div className="batch-refresh-wrap">
@@ -438,15 +464,40 @@ export function BatchRefreshButton({
         onClick={onRefresh}
         disabled={busy}
         aria-busy={busy}
-        aria-live="polite"
         title={
           enabled
             ? "Update all 28 sites in the background. Filters, the table, and other links stay usable."
             : "A full live rescan runs on localhost, where Playwright is available."
         }
       >
-        {busy ? "Updating snapshot…" : label}
+        {busy
+          ? meter
+            ? `${meter.current} of ${meter.total}`
+            : "Scanning…"
+          : label}
       </button>
+      {meter ? (
+        <div
+          className={`batch-scan-meter${state === "done" ? " batch-scan-meter-done" : ""}`}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={meter.total}
+          aria-valuenow={meter.current}
+          aria-label={`${meter.current} of ${meter.total} sites finished`}
+        >
+          <div className="batch-scan-meter-top">
+            <span>
+              {state === "done"
+                ? `${meter.total} of ${meter.total} complete`
+                : `${meter.current} of ${meter.total}`}
+            </span>
+            <span>{meterPct}%</span>
+          </div>
+          <div className="batch-scan-meter-track">
+            <div className="batch-scan-meter-fill" style={{ width: `${meterPct}%` }} />
+          </div>
+        </div>
+      ) : null}
       {message ? (
         <p
           className={`batch-refresh-status batch-refresh-status-${state}`}

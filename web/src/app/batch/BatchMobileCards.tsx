@@ -24,7 +24,13 @@ function SeverityChip({
   );
 }
 
-export function BatchMobileCards({ rows }: { rows: WebsiteBatchResult[] }) {
+export function BatchMobileCards({
+  rows,
+  scanningId,
+}: {
+  rows: WebsiteBatchResult[];
+  scanningId?: number | null;
+}) {
   return (
     <ul className="batch-cards" aria-label="Batch websites (mobile list)">
       {rows.map((row) => {
@@ -34,7 +40,9 @@ export function BatchMobileCards({ rows }: { rows: WebsiteBatchResult[] }) {
         return (
           <li
             key={row.id}
-            className={`batch-card batch-card-${pass ? "pass" : "fail"}`}
+            className={`batch-card batch-card-${pass ? "pass" : "fail"}${
+              scanningId === row.id ? " batch-card-scanning" : ""
+            }`}
           >
             <div className="batch-card-head">
               <span className="batch-card-id">#{row.id}</span>

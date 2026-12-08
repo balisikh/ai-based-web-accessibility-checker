@@ -117,7 +117,7 @@ export function BatchResultsSection({ rows }: { rows: WebsiteBatchResult[] }) {
           </button>
         </p>
       ) : (
-        <BatchMobileCards rows={filteredRows} />
+        <BatchMobileCards rows={filteredRows} scanningId={live.scanningId} />
       )}
 
       <h2 className="batch-section-title batch-section-title-table">
