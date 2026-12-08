@@ -8,6 +8,7 @@ import {
 import { runBatchLiveRescan } from "@/lib/batch-live-rescan";
 import {
   computeBatchSummary,
+  publishScanChunk,
   saveBatchSnapshot,
 } from "@/lib/batch-snapshot-store";
 import {
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
   let onlyIds: number[] | undefined;
   let baseRows: WebsiteBatchResult[] | undefined;
   let parallel = false;
+  let scanId: string | undefined;
   const raw = await request.text();
   if (raw.trim()) {
     try {
@@ -38,6 +40,7 @@ export async function POST(request: Request) {
         onlyIds?: unknown;
         results?: unknown;
         parallel?: unknown;
+        scanId?: unknown;
       };
       if (Array.isArray(body.onlyIds)) {
         onlyIds = body.onlyIds.filter(
@@ -48,6 +51,7 @@ export async function POST(request: Request) {
         baseRows = body.results as WebsiteBatchResult[];
       }
       parallel = body.parallel === true;
+      if (typeof body.scanId === "string") scanId = body.scanId;
     } catch {
       return new Response(JSON.stringify({ error: "Invalid rescan payload." }), {
         status: 400,
@@ -71,7 +75,7 @@ export async function POST(request: Request) {
         { status: 404, headers: { "Content-Type": "application/json" } },
       );
     }
-    return parallelChunkResponse(onlyIds, baseRows);
+    return parallelChunkResponse(onlyIds, baseRows, scanId);
   }
 
   if (!isVercelBatchStreamEnabled()) {
@@ -203,6 +207,7 @@ const streamHeaders = {
 function parallelChunkResponse(
   onlyIds: number[],
   baseRows: WebsiteBatchResult[] | undefined,
+  scanId?: string,
 ): Response {
   if (!reserveScanBrowserSlot()) {
     return new Response(
@@ -249,6 +254,17 @@ function parallelChunkResponse(
             send({ job: { status: "running", progress, results } });
           },
         });
+        if (scanId && snapshot.siteOutcomes?.length) {
+          const outcomes = snapshot.siteOutcomes.flatMap((outcome) => {
+            const row = snapshot.results.find((item) => item.id === outcome.id);
+            return row ? [{ id: outcome.id, ok: outcome.ok, row }] : [];
+          });
+          try {
+            await publishScanChunk({ scanId, outcomes });
+          } catch (error) {
+            console.error("Could not publish the shared batch snapshot", error);
+          }
+        }
         send({
           job: {
             status: "done",

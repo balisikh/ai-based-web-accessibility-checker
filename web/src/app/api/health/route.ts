@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb, getDbModeLabel } from "@/lib/db";
 import { isAiConfigured } from "@/lib/ai-enrichment";
+import { sharedBatchStoreEnabled } from "@/lib/batch-snapshot-store";
 import { getScanExecutionMode } from "@/lib/scan-worker-config";
 
 export async function GET() {
@@ -13,6 +14,7 @@ export async function GET() {
       db: getDbModeLabel(),
       ai: isAiConfigured(),
       scanExecution: getScanExecutionMode(),
+      batchStore: sharedBatchStoreEnabled() ? "shared" : "local",
       time: new Date().toISOString(),
     });
   } catch (error) {
@@ -23,6 +25,7 @@ export async function GET() {
         db: getDbModeLabel(),
         ai: isAiConfigured(),
         scanExecution: getScanExecutionMode(),
+        batchStore: sharedBatchStoreEnabled() ? "shared" : "local",
         error: error instanceof Error ? error.message : "Database unavailable",
         time: new Date().toISOString(),
       },

@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { get, list, put } from "@vercel/blob";
 import { unstable_noStore as noStore } from "next/cache";
 import { websiteBatchPass } from "./website-pass-fail";
 import {
@@ -18,6 +19,43 @@ export type {
   WebsiteBatchSummary,
 } from "./batch-snapshot-types";
 export { batchResyncDetailFromMeta } from "./batch-snapshot-types";
+
+const SHARED_SNAPSHOT_PATH = "lumen-batch-snapshot.json";
+const SHARED_PART_PREFIX = "lumen-batch/runs";
+
+export function sharedBatchStoreEnabled(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
+}
+
+function safeScanId(value: string): string | null {
+  return /^[a-zA-Z0-9-]{16,80}$/.test(value) ? value : null;
+}
+
+async function readSharedSnapshot(): Promise<BatchSnapshot | null> {
+  if (!sharedBatchStoreEnabled()) return null;
+  try {
+    const result = await get(SHARED_SNAPSHOT_PATH, {
+      access: "private",
+      useCache: false,
+    });
+    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    const parsed = JSON.parse(await new Response(result.stream).text()) as BatchSnapshot;
+    return isSnapshot(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeSharedSnapshot(snapshot: BatchSnapshot): Promise<void> {
+  if (!sharedBatchStoreEnabled()) return;
+  await put(SHARED_SNAPSHOT_PATH, JSON.stringify(snapshot), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: "application/json",
+    cacheControlMaxAge: 60,
+  });
+}
 
 function snapshotPath(): string {
   if (process.env.VERCEL === "1") {
@@ -116,7 +154,12 @@ function publishedBatchSnapshot(): BatchSnapshot | null {
 }
 
 async function readSavedSnapshot(): Promise<BatchSnapshot | null> {
-  return preferNewer(await readLiveSnapshot(), await readStoredSnapshot());
+  const [fileSnapshot, dbSnapshot, sharedSnapshot] = await Promise.all([
+    readLiveSnapshot(),
+    readStoredSnapshot(),
+    readSharedSnapshot(),
+  ]);
+  return preferNewer(preferNewer(fileSnapshot, dbSnapshot), sharedSnapshot);
 }
 
 /** Prefer a saved scan, then the published snapshot, then the baked-in list. */
@@ -147,4 +190,113 @@ export async function saveBatchSnapshot(snapshot: BatchSnapshot): Promise<void> 
   } catch (error) {
     console.error("Could not store batch snapshot in the database", error);
   }
+  try {
+    await writeSharedSnapshot(snapshot);
+  } catch (error) {
+    console.error("Could not store the shared batch snapshot", error);
+  }
+}
+
+type ScanChunkOutcome = {
+  id: number;
+  ok: boolean;
+  row: WebsiteBatchResult;
+};
+
+/** Save one live-scan group, then publish the full 28-site record once every site has an outcome. */
+export async function publishScanChunk(input: {
+  scanId: string;
+  outcomes: ScanChunkOutcome[];
+}): Promise<void> {
+  if (!sharedBatchStoreEnabled()) return;
+  const scanId = safeScanId(input.scanId);
+  if (!scanId || input.outcomes.length === 0) return;
+
+  const canonical = new Map(WEBSITE_BATCH_RESULTS.map((site) => [site.id, site]));
+  const accepted = input.outcomes.flatMap((outcome) => {
+    const site = canonical.get(outcome.row.id);
+    if (!site) return [];
+    return [
+      {
+        id: site.id,
+        ok: outcome.ok,
+        row: {
+          ...outcome.row,
+          id: site.id,
+          name: site.name,
+          url: site.url,
+        },
+      },
+    ];
+  });
+  if (accepted.length === 0) return;
+
+  await Promise.all(
+    accepted.map((outcome) =>
+      put(
+        `${SHARED_PART_PREFIX}/${scanId}/${outcome.id}.json`,
+        JSON.stringify({ ok: outcome.ok, row: outcome.row }),
+        {
+          access: "private",
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          contentType: "application/json",
+          cacheControlMaxAge: 60,
+        },
+      ),
+    ),
+  );
+
+  const loadParts = async () => {
+    const listed = await list({
+      prefix: `${SHARED_PART_PREFIX}/${scanId}/`,
+      limit: 100,
+    });
+    const loadedParts = new Map<number, ScanChunkOutcome>();
+    await Promise.all(
+      listed.blobs.map(async (blob) => {
+        const loaded = await get(blob.pathname, {
+          access: "private",
+          useCache: false,
+        });
+        if (!loaded || loaded.statusCode !== 200 || !loaded.stream) return;
+        const parsed = JSON.parse(await new Response(loaded.stream).text()) as ScanChunkOutcome;
+        const site = canonical.get(parsed?.row?.id);
+        if (!site) return;
+        loadedParts.set(site.id, {
+          id: site.id,
+          ok: parsed.ok,
+          row: { ...parsed.row, id: site.id, name: site.name, url: site.url },
+        });
+      }),
+    );
+    return loadedParts;
+  };
+
+  let parts = await loadParts();
+  if (parts.size !== WEBSITE_BATCH_RESULTS.length) {
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    parts = await loadParts();
+  }
+  if (parts.size !== WEBSITE_BATCH_RESULTS.length) return;
+  const results = WEBSITE_BATCH_RESULTS.map((site) => parts.get(site.id)?.row);
+  if (results.some((row) => !row)) return;
+
+  const rescannedOk = WEBSITE_BATCH_RESULTS.filter(
+    (site) => parts.get(site.id)?.ok,
+  ).length;
+  const date = new Date().toISOString().slice(0, 10);
+  const completeResults = results as WebsiteBatchResult[];
+  await writeSharedSnapshot({
+    generatedAt: new Date().toISOString(),
+    date,
+    meta: {
+      date,
+      rescannedOk,
+      rescannedFailed: WEBSITE_BATCH_RESULTS.length - rescannedOk,
+      total: WEBSITE_BATCH_RESULTS.length,
+    },
+    results: completeResults,
+    summary: computeBatchSummary(completeResults),
+  });
 }

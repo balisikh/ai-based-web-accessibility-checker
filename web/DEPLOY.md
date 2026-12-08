@@ -171,7 +171,7 @@ Note the worker’s public URL, e.g. `https://lumen-worker.onrender.com`.
 | `NEXT_PUBLIC_SITE_URL` | `https://ai-based-web-accessibility-checker.vercel.app` |
 | `RATE_LIMIT_MAX` | e.g. `5` |
 
-**Do not set** `SCAN_WORKER_URL` on Vercel to itself. **Run a live scan** on Vercel splits the 28 sites into four groups and scans those groups at the same time. Each group opens its own serverless Chromium (`@sparticuz/chromium`) and checks two sites at once, so one browser does not stall. Leave `BATCH_REFRESH_ENABLED` unset. Localhost still uses the background job and installed Chrome, four sites at a time. A failed site keeps its previous score.
+**Do not set** `SCAN_WORKER_URL` on Vercel to itself. **Run a live scan** on Vercel splits the 28 sites into four groups and scans those groups at the same time. Each group opens its own serverless Chromium (`@sparticuz/chromium`) and checks two sites at once, so one browser does not stall. When all 28 sites have an outcome, the result is stored in the project's Blob store and the next visit to `/batch` shows it for every visitor. Leave `BATCH_REFRESH_ENABLED` unset. Localhost still uses the background job and installed Chrome, four sites at a time. A failed site keeps its previous score.
 
 3. Deploy. Use the `*.vercel.app` URL first — **do not move DNS** from an existing production host until scans are verified.
 

@@ -223,6 +223,7 @@ export function BatchRefreshButton({
     );
 
     if (mode === "stream") {
+      const scanId = crypto.randomUUID();
       const initialRows = rows.map((row) => ({ ...row }));
       const merged = initialRows.map((row) => ({ ...row }));
       const reported = new Set<number>();
@@ -308,6 +309,7 @@ export function BatchRefreshButton({
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 parallel: true,
+                scanId,
                 onlyIds: pending,
                 results: merged.map((row) => ({ ...row })),
               }),
