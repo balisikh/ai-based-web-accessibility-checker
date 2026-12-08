@@ -17,7 +17,7 @@ export const PASS_SITE_GUIDANCE: Record<number, PassSiteGuidance> = {
     ],
   },
   2: {
-    note: "Clean scan — 100 score, zero issues (2026-11-30 rescan).",
+    note: "Clean scan — 100 score, zero issues (2026-12-08 rescan).",
     recommendations: [
       "Re-scan after YouTube nav or ARIA changes — scores can shift with the app shell.",
       "Compare with prior failing rescan if results disagree; log the URL and date.",

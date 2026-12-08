@@ -40,7 +40,11 @@ export default async function BatchResultsPage() {
       initialMeta={meta}
     >
     <main className="scan-shell">
-      <JsonLd page="batch" />
+      <JsonLd
+        page="batch"
+        resyncDate={date}
+        tested={snapshot.summary.tested}
+      />
       <section className="batch-panel" aria-labelledby="batch-heading">
         <div className="batch-page-head">
           <div>

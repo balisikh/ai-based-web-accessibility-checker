@@ -47,6 +47,11 @@ const SCHEMA_STATEMENTS = [
   sort_order INTEGER NOT NULL DEFAULT 0
 )`,
   `CREATE INDEX IF NOT EXISTS issues_scan_id_idx ON issues (scan_id)`,
+  `CREATE TABLE IF NOT EXISTS batch_snapshot (
+  id TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL
+)`,
 ];
 
 const globalDb = globalThis as typeof globalThis & {

@@ -9,22 +9,27 @@ import {
 type JsonLdProps = {
   /** When set, emits WebPage (+ optional BreadcrumbList) instead of WebApplication. */
   page?: "batch";
+  /** Snapshot date shown on the batch page. */
+  resyncDate?: string;
+  tested?: number;
 };
 
-export function JsonLd({ page }: JsonLdProps) {
+export function JsonLd({ page, resyncDate, tested }: JsonLdProps) {
   if (page === "batch") {
+    const date = resyncDate ?? BATCH_SNAPSHOT_DATE;
+    const count = tested ?? WEBSITE_BATCH_SUMMARY.tested;
     const batchSchema = {
       "@context": "https://schema.org",
       "@type": "WebPage",
       name: "Website batch accessibility results",
-      description: `Static snapshot of ${WEBSITE_BATCH_SUMMARY.tested} public sites with Pass/Fail counts and recommended actions. Last resync ${BATCH_SNAPSHOT_DATE}.`,
+      description: `Static snapshot of ${count} public sites with Pass/Fail counts and recommended actions. Last resync ${date}.`,
       url: absoluteUrl("/batch"),
       isPartOf: {
         "@type": "WebSite",
         name: PRODUCT_NAME,
         url: absoluteUrl("/"),
       },
-      dateModified: BATCH_SNAPSHOT_DATE,
+      dateModified: date,
     };
 
     const breadcrumbSchema = {

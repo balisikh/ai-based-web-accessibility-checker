@@ -9,6 +9,7 @@ import {
   type WebsiteBatchResult,
 } from "./website-batch-results";
 import type { BatchSnapshot, WebsiteBatchSummary } from "./batch-snapshot-types";
+import { getDb } from "./db";
 import publishedSnapshot from "./published-batch-snapshot.json";
 
 export type {
@@ -75,6 +76,37 @@ async function readLiveSnapshot(): Promise<BatchSnapshot | null> {
   }
 }
 
+function isSnapshot(value: BatchSnapshot | null): value is BatchSnapshot {
+  return Boolean(value?.results?.length && value.date && value.meta && value.summary);
+}
+
+function preferNewer(
+  left: BatchSnapshot | null,
+  right: BatchSnapshot | null,
+): BatchSnapshot | null {
+  if (!isSnapshot(left)) return isSnapshot(right) ? right : null;
+  if (!isSnapshot(right)) return left;
+  const leftAt = left.generatedAt ?? left.date;
+  const rightAt = right.generatedAt ?? right.date;
+  return leftAt >= rightAt ? left : right;
+}
+
+async function readStoredSnapshot(): Promise<BatchSnapshot | null> {
+  try {
+    const db = await getDb();
+    const result = await db.query<{ payload: string }>(
+      "SELECT payload FROM batch_snapshot WHERE id = $1",
+      ["current"],
+    );
+    const raw = result.rows[0]?.payload;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as BatchSnapshot;
+    return isSnapshot(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function publishedBatchSnapshot(): BatchSnapshot | null {
   const parsed = publishedSnapshot as BatchSnapshot;
   if (!parsed?.results?.length || !parsed.date || !parsed.meta || !parsed.summary) {
@@ -83,21 +115,36 @@ function publishedBatchSnapshot(): BatchSnapshot | null {
   return parsed;
 }
 
-/** Prefer a fresh scan file, then the published snapshot, then the baked-in list. */
+async function readSavedSnapshot(): Promise<BatchSnapshot | null> {
+  return preferNewer(await readLiveSnapshot(), await readStoredSnapshot());
+}
+
+/** Prefer a saved scan, then the published snapshot, then the baked-in list. */
 export async function getBatchSnapshot(): Promise<BatchSnapshot> {
   noStore();
-  const live = await readLiveSnapshot();
-  return live ?? publishedBatchSnapshot() ?? staticSnapshot();
+  const saved = await readSavedSnapshot();
+  return saved ?? publishedBatchSnapshot() ?? staticSnapshot();
 }
 
 export async function getBatchSnapshotSource(): Promise<"live" | "committed"> {
   noStore();
-  const live = await readLiveSnapshot();
-  return live ? "live" : "committed";
+  const saved = await readSavedSnapshot();
+  return saved ? "live" : "committed";
 }
 
 export async function saveBatchSnapshot(snapshot: BatchSnapshot): Promise<void> {
   const target = snapshotPath();
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, JSON.stringify(snapshot, null, 2), "utf8");
+  try {
+    const db = await getDb();
+    await db.query(
+      `INSERT INTO batch_snapshot (id, payload, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
+      ["current", JSON.stringify(snapshot)],
+    );
+  } catch (error) {
+    console.error("Could not store batch snapshot in the database", error);
+  }
 }
