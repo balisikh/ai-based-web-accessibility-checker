@@ -100,6 +100,9 @@ export async function runBatchLiveRescan(): Promise<BatchSnapshot> {
 
   const liveRows = baseRows.map((row) => ({ ...row }));
   let finished = 0;
+  // Leave time to send the finished payload before Vercel stops the request at 300s.
+  const stopAt =
+    process.env.VERCEL === "1" ? Date.now() + 250_000 : Number.POSITIVE_INFINITY;
 
   const outcomes = await mapWithConcurrency(
     baseRows,
@@ -114,6 +117,28 @@ export async function runBatchLiveRescan(): Promise<BatchSnapshot> {
         },
         liveRows.map((row) => ({ ...row })),
       );
+      if (Date.now() > stopAt) {
+        const note = site.note
+          ? `${site.note}; rescan ${snapshotDate} stopped at the host time limit — kept prior snapshot`
+          : `Rescan ${snapshotDate} stopped at the host time limit — kept prior snapshot`;
+        const outcome: RescanOutcome = {
+          ok: false,
+          error: "host time limit",
+          row: { ...site, date: snapshotDate, note },
+        };
+        liveRows[index] = outcome.row;
+        finished += 1;
+        setBatchRefreshProgress(
+          {
+            current: finished,
+            total,
+            siteId: site.id,
+            siteName: site.name,
+          },
+          liveRows.map((row) => ({ ...row })),
+        );
+        return outcome;
+      }
       const outcome = await rescanSite(site, snapshotDate);
       liveRows[index] = outcome.row;
       finished += 1;

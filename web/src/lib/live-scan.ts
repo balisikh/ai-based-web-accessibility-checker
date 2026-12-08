@@ -266,8 +266,8 @@ async function analyzeUrlWithAxeOnce(
     timeoutMs && timeoutMs > 0
       ? new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
-            void context.close().catch(() => undefined);
             reject(new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s`));
+            void context.close().catch(() => undefined);
           }, timeoutMs);
         })
       : null;
@@ -362,6 +362,9 @@ export async function analyzeUrlWithAxe(
   } catch (firstError) {
     const firstMessage =
       firstError instanceof Error ? firstError.message : String(firstError);
+    if (/Timed out after \d+s/i.test(firstMessage)) {
+      throw firstError;
+    }
     if (!isNetworkReachabilityError(firstMessage)) {
       rethrowScanError(firstError);
     }

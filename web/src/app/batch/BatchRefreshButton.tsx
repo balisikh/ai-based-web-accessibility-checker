@@ -17,6 +17,7 @@ type BatchRefreshJobResponse = {
     };
     results?: WebsiteBatchResult[];
     date?: string;
+    meta?: { rescannedOk?: number; rescannedFailed?: number };
     error?: string;
   };
 };
@@ -41,6 +42,17 @@ function formatProgress(progress?: {
     return `Scanning ${progress.siteName} (${progress.current}/${progress.total})…`;
   }
   return `Rescanning ${progress.current}/${progress.total}…`;
+}
+
+function doneMessage(job: NonNullable<BatchRefreshJobResponse["job"]>): string {
+  const failed = job.meta?.rescannedFailed ?? 0;
+  const updated = job.meta?.rescannedOk;
+  if (failed > 0 && updated !== undefined) {
+    return `Rescan finished. ${updated} sites updated on this page. ${failed} kept their previous scores.`;
+  }
+  return job.date
+    ? `All 28 sites rescanned (${job.date}). Scores on this page are the new results.`
+    : "All 28 sites rescanned. Scores on this page are the new results.";
 }
 
 const SESSION_KEY = "lumen-batch-live-rows";
@@ -100,11 +112,7 @@ export function BatchRefreshButton({
     setScanningId(null);
 
     if (job.status === "done") {
-      setMessage(
-        job.date
-          ? `All 28 sites rescanned (${job.date}). Scores on this page are the new results.`
-          : "All 28 sites rescanned. Scores on this page are the new results.",
-      );
+      setMessage(doneMessage(job));
       setState("done");
       return;
     }
@@ -147,11 +155,7 @@ export function BatchRefreshButton({
         setScanningId(null);
         finished = true;
         if (job.status === "done") {
-          setMessage(
-            job.date
-              ? `All 28 sites rescanned (${job.date}). Scores on this page are the new results.`
-              : "All 28 sites rescanned. Scores on this page are the new results.",
-          );
+          setMessage(doneMessage(job));
           setState("done");
           return;
         }
