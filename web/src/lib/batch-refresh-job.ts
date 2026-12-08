@@ -37,13 +37,31 @@ export type BatchRefreshJobState =
 const globalJob = globalThis as typeof globalThis & {
   __lumenBatchRefreshJob?: BatchRefreshJobState;
   __lumenBatchRefreshRun?: Promise<void>;
+  __lumenBatchRefreshGeneration?: number;
 };
+
+/** A host-killed scan can leave status "running" on a warm instance. */
+const STALE_RUN_MS = 290_000;
+
+/** Drop a running mark that has no active work, or that has used up the host time limit. */
+export function reclaimStaleBatchRefresh(): void {
+  const job = globalJob.__lumenBatchRefreshJob;
+  if (!job || job.status !== "running") return;
+  const started = Date.parse(job.startedAt);
+  const ageMs = Number.isFinite(started) ? Date.now() - started : Number.POSITIVE_INFINITY;
+  if (globalJob.__lumenBatchRefreshRun && ageMs <= STALE_RUN_MS) return;
+  globalJob.__lumenBatchRefreshGeneration =
+    (globalJob.__lumenBatchRefreshGeneration ?? 0) + 1;
+  globalJob.__lumenBatchRefreshRun = undefined;
+  globalJob.__lumenBatchRefreshJob = { status: "idle" };
+}
 
 export function getBatchRefreshJob(): BatchRefreshJobState {
   return globalJob.__lumenBatchRefreshJob ?? { status: "idle" };
 }
 
 export function isBatchRefreshRunning(): boolean {
+  reclaimStaleBatchRefresh();
   return globalJob.__lumenBatchRefreshJob?.status === "running";
 }
 
@@ -69,15 +87,20 @@ export async function runBatchRefreshJob(work: () => Promise<{
   }
 
   const startedAt = new Date().toISOString();
+  const generation = (globalJob.__lumenBatchRefreshGeneration ?? 0) + 1;
+  globalJob.__lumenBatchRefreshGeneration = generation;
   globalJob.__lumenBatchRefreshJob = {
     status: "running",
     startedAt,
     progress: { current: 0, total: 28 },
   };
 
+  const stillCurrent = () => globalJob.__lumenBatchRefreshGeneration === generation;
+
   globalJob.__lumenBatchRefreshRun = (async () => {
     try {
       const result = await work();
+      if (!stillCurrent()) return;
       globalJob.__lumenBatchRefreshJob = {
         status: "done",
         startedAt,
@@ -88,6 +111,7 @@ export async function runBatchRefreshJob(work: () => Promise<{
         results: result.results,
       };
     } catch (error) {
+      if (!stillCurrent()) return;
       globalJob.__lumenBatchRefreshJob = {
         status: "failed",
         startedAt,
@@ -95,7 +119,7 @@ export async function runBatchRefreshJob(work: () => Promise<{
         error: error instanceof Error ? error.message : String(error),
       };
     } finally {
-      globalJob.__lumenBatchRefreshRun = undefined;
+      if (stillCurrent()) globalJob.__lumenBatchRefreshRun = undefined;
     }
   })();
 

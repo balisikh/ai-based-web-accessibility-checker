@@ -187,6 +187,7 @@ export function BatchRefreshButton({
       };
 
       try {
+        let busyWaits = 0;
         for (let attempt = 0; attempt < 3 && !finished; attempt += 1) {
           const today = new Date().toISOString().slice(0, 10);
           const onlyIds = latestRows
@@ -209,6 +210,26 @@ export function BatchRefreshButton({
                 ? JSON.stringify({ results: latestRows, onlyIds })
                 : undefined,
           });
+          if (res.status === 409) {
+            const body = (await res.json().catch(() => ({}))) as BatchRefreshJobResponse;
+            if (body.job) applyStreamJob(body.job);
+            if (finished) return;
+            if (body.job?.status === "running" && busyWaits < 6) {
+              busyWaits += 1;
+              attempt -= 1;
+              setMessage(
+                "A scan is still finishing on the server. This page will continue it.",
+              );
+              await new Promise((resolve) => setTimeout(resolve, 5_000));
+              continue;
+            }
+            setMessage(
+              "A scan is still finishing. Wait a minute, then press Run a live scan again.",
+            );
+            setState("error");
+            setScanningId(null);
+            return;
+          }
           if (!res.ok || !res.body) {
             const body = (await res.json().catch(() => ({}))) as { error?: string };
             if (attempt === 0 || !latestRows) {
