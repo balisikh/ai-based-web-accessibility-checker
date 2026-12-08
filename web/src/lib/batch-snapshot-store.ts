@@ -9,7 +9,7 @@ import {
   type WebsiteBatchResult,
 } from "./website-batch-results";
 import type { BatchSnapshot, WebsiteBatchSummary } from "./batch-snapshot-types";
-import publishedSnapshot from "../data/published-batch-snapshot.json";
+import publishedSnapshot from "./published-batch-snapshot.json";
 
 export type {
   BatchSnapshot,
